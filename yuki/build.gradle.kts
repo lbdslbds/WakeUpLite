@@ -1,3 +1,13 @@
+buildscript {
+    repositories {
+        mavenCentral()
+        google()
+    }
+    dependencies {
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
+    }
+}
+
 plugins {
     id("com.android.application") version "9.5.3"
     id("com.google.devtools.ksp") version "2.3.12"

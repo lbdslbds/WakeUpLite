@@ -26,8 +26,8 @@ if [[ "$variant" == lite ]]; then
     --version-code "$build" --version-name "1.0.$build" -o out/base.apk out/resources.zip
   zip -qj0 out/base.apk out/dex/classes.dex
 else
-  if [[ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" ]]; then
-    "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37'
+  if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ]]; then
+    "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0'
   fi
   curl -fsSL --proto '=https' --retry 3 https://services.gradle.org/distributions/gradle-9.9.2-bin.zip -o out/gradle.zip
   echo '971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b  out/gradle.zip' | sha256sum -c -

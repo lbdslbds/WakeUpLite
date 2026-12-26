@@ -1,0 +1,14 @@
+*.jar
+out/
+build/
+.gradle/
+.kotlin/
+.idea/
+local.properties
+.signing/
+*.p12
+*.jks
+*.apk
+*.idsig
+*.dpapi
+__pycache__/

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">WakeUp 精简</string>
+    <string name="module_desc">仅适用于 WakeUp 6.9.2（582）。移除学习页，关闭启动检查更新、号码预登录和账号登录入口，收起会员推广。</string>
+    <string-array name="scope">
+        <item>com.suda.yzune.wakeupschedule</item>
+    </string-array>
+</resources>

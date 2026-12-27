@@ -169,8 +169,12 @@ public final class Rules {
         View login = find(root, 0x7f0907a2, "mine_user_login_view");
         View card = find(root, 0x7f090720, "ll_mine_vip_card");
         if (login != null) login.setVisibility(View.GONE);
+        hideProfileRow(root, 0x7f09071b, "ll_mine_tab_content_view_my_collection");
         hideProfileRow(root, 0x7f09071f, "ll_mine_tab_content_view_vip");
         hideProfileRow(root, 0x7f090717, "ll_mine_tab_content_view_course");
+        hideProfileRow(root, 0x7f09071e, "ll_mine_tab_content_view_qr_scan");
+        // In 6.9.2 "kf" is 帮助与反馈. The adjacent "new_help_feedback" row is 常见问题.
+        hideProfileRow(root, 0x7f090719, "ll_mine_tab_content_view_kf");
         if (card != null) {
             card.setVisibility(View.GONE);
             // The fragment caches this ComposeView in a Kotlin lazy property. Detach only

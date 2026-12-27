@@ -10,6 +10,13 @@ PREFIX = "META-INF/xposed/"
 HOST = "com.suda.yzune.wakeupschedule"
 ENTRIES = {"lite": "Entry", "yuki": "YukiEntry_YukiHookXposedInit"}
 API = b"Lio/github/libxposed/api/"
+PROFILE_ROWS = {
+    "ll_mine_tab_content_view_my_collection": 0x7F09071B,
+    "ll_mine_tab_content_view_vip": 0x7F09071F,
+    "ll_mine_tab_content_view_course": 0x7F090717,
+    "ll_mine_tab_content_view_qr_scan": 0x7F09071E,
+    "ll_mine_tab_content_view_kf": 0x7F090719,
+}
 
 
 def classes(dex):
@@ -47,7 +54,7 @@ def verify(variant, path):
         definitions = {}
         required = {
             "getLongVersionCode", "Landroid/content/pm/PackageManager$PackageInfoFlags;",
-            "ll_mine_tab_content_view_course", "attachBaseContext", "FastAdPreferencePreloadProvider",
+            "attachBaseContext", "FastAdPreferencePreloadProvider",
             "MainServerManager", "AdSdkFileProvider", "FastAdStrategyConfig", "SplashBoostUtil",
             "o0OOo0oO.o000000O", "o0OOo0o.o000oOoO", "o0O00o0O.OooO0o", "OoooOOo",
             *MANAGERS.values(), *(cls.replace("/", ".") for cls in ADAPTERS | MANAGERS.keys()),
@@ -60,8 +67,14 @@ def verify(variant, path):
             dex = apk.read(name)
             assert b"Lde/robv/android/xposed/" not in dex, "legacy API reference"
             required = {t for t in required if t.encode() not in dex}
-            definitions.update(classes(dex))
+            dex_classes = dict(classes(dex))
+            if b"Ldev/local/wakeuplite/Rules;" in dex_classes:
+                for row, resource_id in PROFILE_ROWS.items():
+                    assert row.encode() in dex and struct.pack("<I", resource_id) in dex, row
+                assert b"ll_mine_tab_content_view_new_help_feedback" not in dex, "keep the FAQ row"
+            definitions.update(dex_classes)
         assert not required, ("missing filters", sorted(required))
+        assert b"Ldev/local/wakeuplite/Rules;" in definitions, "missing profile rules"
         assert b"Ldev/local/wakeuplite/SplashAds;" in definitions, "missing splash rule installer"
         assert b"Ldev/local/wakeuplite/Telemetry;" in definitions, "missing telemetry rule installer"
         assert not any(key.startswith(API) for key in definitions), "framework classes bundled"
@@ -71,7 +84,7 @@ def verify(variant, path):
             assert current in definitions and current not in seen, ("bad entry superclass", current)
             seen.add(current)
             current = definitions[current]
-    print(f"PASS - {entry}, API 102, single scope, profile, splash SDKs, telemetry, compile-only framework")
+    print(f"PASS - {entry}, API 102, single scope, 5 profile rows, splash SDKs, telemetry, compile-only framework")
 
 
 if __name__ == "__main__":

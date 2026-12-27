@@ -13,6 +13,10 @@ plugins {
     id("com.google.devtools.ksp") version "2.3.12"
 }
 
+java {
+    toolchain.languageVersion.set(JavaLanguageVersion.of(27))
+}
+
 android {
     namespace = "dev.local.wakeuplite"
     compileSdk = 37
@@ -28,8 +32,9 @@ android {
         res.srcDir("../res")
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_27
+        // AGP's built-in Kotlin compiler inherits this JVM target.
+        targetCompatibility = JavaVersion.VERSION_27
     }
 }
 

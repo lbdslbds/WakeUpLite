@@ -57,6 +57,7 @@ def verify(variant, path):
             if not re.fullmatch(r"classes\d*\.dex", name):
                 continue
             dex = apk.read(name)
+            assert dex[:8] in (b"dex\n035\0", b"dex\n037\0", b"dex\n038\0"), "DEX newer than Android 8"
             assert b"Lde/robv/android/xposed/" not in dex, "legacy API reference"
             required = {t for t in required if t.encode() not in dex}
             definitions.update(classes(dex))

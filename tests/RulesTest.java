@@ -106,6 +106,7 @@ public final class RulesTest {
     }
 
     public static void main(String[] args) throws Exception {
+        if (Runtime.version().feature() != 27) throw new AssertionError("Tests require JDK 27");
         splashCallbacks();
         telemetry();
         if (!Rules.matches("6.9.2", 582) || Rules.matches("6.9.2", 581)

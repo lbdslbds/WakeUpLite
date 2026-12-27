@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">WakeUp 精简</string>
-    <string name="module_desc">仅适用于 WakeUp 6.9.2（582）。移除学习页，关闭启动更新检查、号码预登录和账号登录入口，隐藏会员推广和“我购买的课程”。</string>
+    <string name="module_desc">仅适用于 WakeUp 6.9.2（582）。拦截开屏广告初始化和预加载，移除学习页，关闭启动更新检查、号码预登录和账号登录入口，隐藏会员推广和“我购买的课程”。</string>
 </resources>

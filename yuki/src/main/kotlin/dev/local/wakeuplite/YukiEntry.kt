@@ -1,5 +1,7 @@
 package dev.local.wakeuplite
 
+import android.app.Application
+import android.content.Context
 import android.widget.Toast
 import com.highcapable.yukihookapi.annotation.xposed.YukiHookLibXposedEntry
 import com.highcapable.yukihookapi.hook.factory.encase
@@ -16,7 +18,13 @@ object YukiEntry : YukiHookXposedModule {
     override fun onHook() = encase {
         loadApp(Rules.PKG) {
             withProcess(Rules.PKG) {
+                val ads = SplashAds.Installer { target, block ->
+                    target.intercept {
+                        block.handle(if (block.argument < 0) instanceOrNull else arg(block.argument))
+                    }
+                }
                 withApplicationReady { app ->
+                    SplashAds.install(app, ads)
                     Rules.install(app) { target, rule, accessor ->
                         target.intercept {
                             when (rule) {
@@ -43,6 +51,11 @@ object YukiEntry : YukiHookXposedModule {
                             }
                         }
                     }
+                }
+                // Android creates startup providers before Application.onCreate.
+                val base = Class.forName(Rules.PKG + ".launch.BaseApplication", false, hostClassLoader)
+                base.getDeclaredMethod("attachBaseContext", Context::class.java).intercept {
+                    proceed().also { SplashAds.install(instance<Application>(), ads) }
                 }
             }
         }

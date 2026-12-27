@@ -4,6 +4,8 @@ import struct
 import sys
 import zipfile
 
+from verify_apk import ADAPTERS, MANAGERS
+
 PREFIX = "META-INF/xposed/"
 HOST = "com.suda.yzune.wakeupschedule"
 ENTRIES = {"lite": "Entry", "yuki": "YukiEntry_YukiHookXposedInit"}
@@ -43,15 +45,21 @@ def verify(variant, path):
         assert props["minApiVersion"] == props["targetApiVersion"] == "102", props
         assert props["staticScope"] == "true" and props.get("autoHotReload", "false") == "false"
         definitions = {}
-        has_row = False
+        required = {
+            "ll_mine_tab_content_view_course", "attachBaseContext", "FastAdPreferencePreloadProvider",
+            "MainServerManager", "AdSdkFileProvider", "FastAdStrategyConfig", "SplashBoostUtil",
+            "o0OOo0oO.o000000O", "o0OOo0o.o000oOoO", "o0O00o0O.OooO0o", "OoooOOo",
+            *MANAGERS.values(), *(cls.replace("/", ".") for cls in ADAPTERS | MANAGERS.keys()),
+        }
         for name in apk.namelist():
             if not re.fullmatch(r"classes\d*\.dex", name):
                 continue
             dex = apk.read(name)
             assert b"Lde/robv/android/xposed/" not in dex, "legacy API reference"
-            has_row |= b"ll_mine_tab_content_view_course" in dex
+            required = {t for t in required if t.encode() not in dex}
             definitions.update(classes(dex))
-        assert has_row, "missing purchased-courses row filter"
+        assert not required, ("missing filters", sorted(required))
+        assert b"Ldev/local/wakeuplite/SplashAds;" in definitions, "missing splash rule installer"
         assert not any(key.startswith(API) for key in definitions), "framework classes bundled"
         current = b"L" + entry.replace(".", "/").encode() + b";"
         seen = set()
@@ -59,7 +67,7 @@ def verify(variant, path):
             assert current in definitions and current not in seen, ("bad entry superclass", current)
             seen.add(current)
             current = definitions[current]
-    print(f"PASS - {entry}, API 102, single scope, profile rule, compile-only framework")
+    print(f"PASS - {entry}, API 102, single scope, profile, splash SDKs, compile-only framework")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
-"""Check the WakeUp build's tab, login, profile and update method signatures offline."""
+"""Check all target methods in an unmodified WakeUp 6.9.2 APK offline."""
+import re
 import struct
 import sys
 import zipfile
@@ -12,6 +13,7 @@ OBJ = "Ljava/lang/Object;"
 
 EXPECTED = {
     (APP + "launch/BaseApplication;", "onCreate", "()V"),
+    (APP + "launch/BaseApplication;", "attachBaseContext", "(Landroid/content/Context;)V"),
     (TAB + "OooOo;", "<init>", "(Landroidx/fragment/app/FragmentManager;Ljava/util/List;)V"),
     (TAB + "o00Oo0;", "OooO0O0", "()Ljava/lang/String;"),
     (TAB + "ScheduleActivity;", "o0000O00", "()V"),
@@ -23,6 +25,46 @@ EXPECTED = {
     (ROUTER, "OooOO0O", "(Landroid/app/Activity;I)V"),
     (ROUTER, "OooOO0o", "(Landroidx/fragment/app/Fragment;I)V"),
 }
+
+MANAGERS = {
+    "baidu/FastAdBDManager": "initBaiduSDK",
+    "csj/FastAdCsjManager": "initCsjSDK",
+    "hc/FastAdHcManager": "initHcSDK",
+    "ks/FastAdKsManager": "initKsSdk",
+    "ylh/FastAdYlhManager": "initYlhSDK",
+    "youku/FastAdYkManager": "initYoukuSDK",
+}
+ADAPTERS = {
+    "api/ApiSplashAdapter", "baidu/BDSplashAdapter", "baidu/BDHalfSplashAdapter",
+    "csj/CsjSplashAdapter", "csj/CsjHalfSplashAdapter", "hc/HcSplashAdapter",
+    "ks/KsSplashAdapter", "ks/KsHalfSplashAdapter", "ylh/YlhSplashAdapter",
+    "ylh/YlhHalfSplashAdapter", "youku/YkSplashAdapter",
+}
+FAST = "Lcom/homework/fastad/"
+BOOST = FAST + "splash/tool/SplashBoostUtil;"
+GATES = "Lo0OOo0oO/o000000O;"
+BRIDGE = "Lo0OOo0o/o000oOoO;"
+LISTENER = "Lo0OOo0oO/o00000O;"
+INIT = FAST + "util/OooO00o;"
+REQUEST = "(Landroid/app/Activity;Landroidx/lifecycle/Lifecycle;" + LISTENER + ")V"
+STATIC_ADS = {
+    (GATES, "OooO0Oo", "()Z"), (GATES, "OooO00o", "()Z"),
+    (BRIDGE, "OooO0Oo", REQUEST), (BRIDGE, "OooO0OO", REQUEST),
+    (BRIDGE, "OooO0o0", "(Landroid/app/Application;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)V"),
+    (BOOST, "OooO00o", "(Ljava/lang/String;Z)V"),
+    (BOOST, "OooO0Oo", "(" + FAST + "strategy/OooOO0O;)V"),
+} | {("Lcom/fastad/" + cls + ";", name, "(" + INIT + ")V") for cls, name in MANAGERS.items()}
+INSTANCE_ADS = {
+    (FAST + "init/FastAdPreferencePreloadProvider;", "onCreate", "()Z"),
+    ("Lcom/byazt/om/MainServerManager;", "onCreate", "()Z"),
+    ("Lcom/kwad/sdk/api/proxy/app/AdSdkFileProvider;", "onCreate", "()Z"),
+    ("Lo0O00o0O/OooO0o;", "OooOOo", "()V"),
+    (FAST + "strategy/FastAdStrategyConfig;", "OooOoO0", "()V"),
+    (FAST + "strategy/OooOOO0;", "OooO0o", "(" + FAST + "model/CodePos;)V"),
+} | {("Lcom/fastad/" + cls + ";", "OooOooo", "()V") for cls in ADAPTERS}
+INTERFACE_CALLBACKS = {(LISTENER, "OooO0OO", "()V"), (INIT, "fail", "(ILjava/lang/String;)V")}
+EXPECTED |= STATIC_ADS | INSTANCE_ADS | INTERFACE_CALLBACKS
+EXPECTED.add(("Lo0O0OO0O/Oooo000;", "OoooOOo", "(ILjava/lang/String;)V"))
 
 
 def declared(dex):
@@ -67,27 +109,32 @@ def declared(dex):
             for _ in range(count):
                 delta, pos = leb(pos)
                 mid += delta
-                _, pos = leb(pos)
+                flags, pos = leb(pos)
                 code, pos = leb(pos)
-                if not code:
-                    continue
                 method = word(92) + mid * 8
                 proto = word(76) + short(method + 2) * 12
                 params = word(proto + 8)
                 args = "".join(typ(short(params + 4 + 2 * j))
                                for j in range(word(params) if params else 0))
-                yield owner, string(word(method + 4)), "(" + args + ")" + typ(word(proto + 4))
+                key = owner, string(word(method + 4)), "(" + args + ")" + typ(word(proto + 4))
+                if not code and key not in INTERFACE_CALLBACKS:
+                    continue
+                if key in STATIC_ADS | INSTANCE_ADS and bool(flags & 8) != (key in STATIC_ADS):
+                    raise ValueError(f"Static/instance mismatch: {key}")
+                yield key
 
 
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("python verify_apk.py WakeUp-6.9.2.apk")
     with zipfile.ZipFile(sys.argv[1]) as apk:
-        dex = apk.read("classes6.dex")
-        missing = EXPECTED.difference(declared(dex))
+        missing = EXPECTED.copy()
+        for name in apk.namelist():
+            if re.fullmatch(r"classes\d*\.dex", name):
+                missing.difference_update(declared(apk.read(name)))
         if missing:
             raise SystemExit(f"Unmatched signatures: {sorted(missing)}")
-        print(f"PASS - {len(EXPECTED)} method definitions in classes6.dex")
+        print(f"PASS - {len(EXPECTED)} methods, including {len(STATIC_ADS | INSTANCE_ADS)} splash targets")
 
 
 if __name__ == "__main__":

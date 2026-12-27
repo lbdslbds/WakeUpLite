@@ -1,6 +1,7 @@
 package dev.local.wakeuplite;
 
 import android.app.Application;
+import android.content.Context;
 import android.util.Log;
 import android.widget.Toast;
 
@@ -29,6 +30,7 @@ public final class Entry extends XposedModule {
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         if (chain.getThisObject() instanceof Application app && installed.compareAndSet(false, true)) {
+                            installAds(app); // fallback if attachBaseContext was unavailable
                             Rules.install(app, (target, rule, accessor) ->
                                     hook(target).setId("wakeuplite.rule." + rule)
                                             .setExceptionMode(ExceptionMode.PROTECTIVE)
@@ -36,9 +38,25 @@ public final class Entry extends XposedModule {
                         }
                         return result;
                     });
+            hook(base.getDeclaredMethod("attachBaseContext", Context.class))
+                    .setId("wakeuplite.attach")
+                    .setExceptionMode(ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        if (chain.getThisObject() instanceof Application app) installAds(app);
+                        return result;
+                    });
         } catch (Exception | LinkageError | XposedFrameworkError e) {
-            Log.w(Rules.TAG, "入口不匹配，保留原行为 (" + e.getClass().getSimpleName() + ")");
+            Log.w(Rules.TAG, "部分入口不可用 (" + e.getClass().getSimpleName() + ")");
         }
+    }
+
+    private void installAds(Application app) {
+        SplashAds.install(app, (target, block) -> hook(target)
+                .setId("wakeuplite.ads")
+                .setExceptionMode(ExceptionMode.PROTECTIVE)
+                .intercept(chain -> block.handle(block.argument < 0
+                        ? chain.getThisObject() : chain.getArg(block.argument))));
     }
 
     private static Object handle(Chain chain, Application app, int rule, Method accessor) throws Throwable {

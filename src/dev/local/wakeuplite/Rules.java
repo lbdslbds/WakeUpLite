@@ -45,18 +45,20 @@ public final class Rules {
     }
 
     @SuppressWarnings("deprecation")
-    public static void install(Application app, Installer installer) {
-        if (!PKG.equals(app.getPackageName())) return;
+    static boolean supported(Application app) {
+        if (!PKG.equals(app.getPackageName())) return false;
         try {
             PackageInfo info = app.getPackageManager().getPackageInfo(PKG, 0);
-            if (!matches(info.versionName, info.versionCode)) {
-                Log.i(TAG, "版本不匹配，保留原行为");
-                return;
-            }
+            if (matches(info.versionName, info.versionCode)) return true;
+            Log.i(TAG, "版本不匹配，保留原行为");
         } catch (Exception e) {
             Log.w(TAG, "无法读取应用版本，保留原行为");
-            return;
         }
+        return false;
+    }
+
+    public static void install(Application app, Installer installer) {
+        if (!supported(app)) return;
         int count = 0;
         for (int rule = 0; rule < LABELS.length; rule++) {
             try {
@@ -69,11 +71,11 @@ public final class Rules {
         Log.i(TAG, "已注册 " + count + "/" + LABELS.length + " 项，仅限主进程 6.9.2 (582)");
     }
 
-    private static Class<?> type(ClassLoader loader, String name) throws ClassNotFoundException {
+    static Class<?> type(ClassLoader loader, String name) throws ClassNotFoundException {
         return Class.forName(name, false, loader);
     }
 
-    private static Method method(Class<?> owner, String name, Class<?> result, Class<?>... args)
+    static Method method(Class<?> owner, String name, Class<?> result, Class<?>... args)
             throws NoSuchMethodException {
         Method target = owner.getDeclaredMethod(name, args);
         if (target.getReturnType() != result) throw new NoSuchMethodException(name);

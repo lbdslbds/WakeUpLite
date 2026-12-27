@@ -30,7 +30,7 @@ public final class Entry extends XposedModule {
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         if (chain.getThisObject() instanceof Application app && installed.compareAndSet(false, true)) {
-                            installAds(app); // fallback if attachBaseContext was unavailable
+                            installEarly(app); // fallback if attachBaseContext was unavailable
                             Rules.install(app, (target, rule, accessor) ->
                                     hook(target).setId("wakeuplite.rule." + rule)
                                             .setExceptionMode(ExceptionMode.PROTECTIVE)
@@ -43,7 +43,7 @@ public final class Entry extends XposedModule {
                     .setExceptionMode(ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
-                        if (chain.getThisObject() instanceof Application app) installAds(app);
+                        if (chain.getThisObject() instanceof Application app) installEarly(app);
                         return result;
                     });
         } catch (Exception | LinkageError | XposedFrameworkError e) {
@@ -51,7 +51,11 @@ public final class Entry extends XposedModule {
         }
     }
 
-    private void installAds(Application app) {
+    private void installEarly(Application app) {
+        Telemetry.install(app, (target, block) -> hook(target)
+                .setId("wakeuplite.telemetry")
+                .setExceptionMode(ExceptionMode.PROTECTIVE)
+                .intercept(chain -> block.handle()));
         SplashAds.install(app, (target, block) -> hook(target)
                 .setId("wakeuplite.ads")
                 .setExceptionMode(ExceptionMode.PROTECTIVE)

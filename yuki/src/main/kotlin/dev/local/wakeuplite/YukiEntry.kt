@@ -23,8 +23,15 @@ object YukiEntry : YukiHookXposedModule {
                         block.handle(if (block.argument < 0) instanceOrNull else arg(block.argument))
                     }
                 }
-                withApplicationReady { app ->
+                val telemetry = Telemetry.Installer { target, block ->
+                    target.intercept { block.handle() }
+                }
+                fun installEarly(app: Application) {
+                    Telemetry.install(app, telemetry)
                     SplashAds.install(app, ads)
+                }
+                withApplicationReady { app ->
+                    installEarly(app)
                     Rules.install(app) { target, rule, accessor ->
                         target.intercept {
                             when (rule) {
@@ -55,7 +62,7 @@ object YukiEntry : YukiHookXposedModule {
                 // Android creates startup providers before Application.onCreate.
                 val base = Class.forName(Rules.PKG + ".launch.BaseApplication", false, hostClassLoader)
                 base.getDeclaredMethod("attachBaseContext", Context::class.java).intercept {
-                    proceed().also { SplashAds.install(instance<Application>(), ads) }
+                    proceed().also { installEarly(instance<Application>()) }
                 }
             }
         }

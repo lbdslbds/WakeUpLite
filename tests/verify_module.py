@@ -4,7 +4,7 @@ import struct
 import sys
 import zipfile
 
-from verify_apk import ADAPTERS, MANAGERS
+from verify_apk import ADAPTERS, MANAGERS, TELEMETRY
 
 PREFIX = "META-INF/xposed/"
 HOST = "com.suda.yzune.wakeupschedule"
@@ -50,6 +50,8 @@ def verify(variant, path):
             "MainServerManager", "AdSdkFileProvider", "FastAdStrategyConfig", "SplashBoostUtil",
             "o0OOo0oO.o000000O", "o0OOo0o.o000oOoO", "o0O00o0O.OooO0o", "OoooOOo",
             *MANAGERS.values(), *(cls.replace("/", ".") for cls in ADAPTERS | MANAGERS.keys()),
+            *(owner[1:-1].replace("/", ".") for owner, _, _ in TELEMETRY),
+            *(method for _, method, _ in TELEMETRY),
         }
         for name in apk.namelist():
             if not re.fullmatch(r"classes\d*\.dex", name):
@@ -60,6 +62,7 @@ def verify(variant, path):
             definitions.update(classes(dex))
         assert not required, ("missing filters", sorted(required))
         assert b"Ldev/local/wakeuplite/SplashAds;" in definitions, "missing splash rule installer"
+        assert b"Ldev/local/wakeuplite/Telemetry;" in definitions, "missing telemetry rule installer"
         assert not any(key.startswith(API) for key in definitions), "framework classes bundled"
         current = b"L" + entry.replace(".", "/").encode() + b";"
         seen = set()
@@ -67,7 +70,7 @@ def verify(variant, path):
             assert current in definitions and current not in seen, ("bad entry superclass", current)
             seen.add(current)
             current = definitions[current]
-    print(f"PASS - {entry}, API 102, single scope, profile, splash SDKs, compile-only framework")
+    print(f"PASS - {entry}, API 102, single scope, profile, splash SDKs, telemetry, compile-only framework")
 
 
 if __name__ == "__main__":

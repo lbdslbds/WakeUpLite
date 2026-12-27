@@ -3,6 +3,7 @@ import re
 import struct
 import sys
 import zipfile
+from pathlib import Path
 
 APP = "Lcom/suda/yzune/wakeupschedule/"
 TAB = APP + "tab/pages/main/"
@@ -66,6 +67,17 @@ INTERFACE_CALLBACKS = {(LISTENER, "OooO0OO", "()V"), (INIT, "fail", "(ILjava/lan
 EXPECTED |= STATIC_ADS | INSTANCE_ADS | INTERFACE_CALLBACKS
 EXPECTED.add(("Lo0O0OO0O/Oooo000;", "OoooOOo", "(ILjava/lang/String;)V"))
 
+# Independent signatures from the original APK, also compared with the Java registration plan.
+TELEMETRY = {}
+for row in Path(__file__).with_name("telemetry.txt").read_text(encoding="ascii").splitlines():
+    kind, owner, method, signature = row.split()
+    key = owner, method, signature
+    if kind not in {"static", "instance"} or key in TELEMETRY:
+        raise ValueError(row)
+    TELEMETRY[key] = kind == "static"
+EXPECTED.update(TELEMETRY)
+STATIC_CHECKS = {key: key in STATIC_ADS for key in STATIC_ADS | INSTANCE_ADS} | TELEMETRY
+
 
 def declared(dex):
     def word(off):
@@ -119,7 +131,7 @@ def declared(dex):
                 key = owner, string(word(method + 4)), "(" + args + ")" + typ(word(proto + 4))
                 if not code and key not in INTERFACE_CALLBACKS:
                     continue
-                if key in STATIC_ADS | INSTANCE_ADS and bool(flags & 8) != (key in STATIC_ADS):
+                if key in STATIC_CHECKS and bool(flags & 8) != STATIC_CHECKS[key]:
                     raise ValueError(f"Static/instance mismatch: {key}")
                 yield key
 
@@ -134,7 +146,8 @@ def main():
                 missing.difference_update(declared(apk.read(name)))
         if missing:
             raise SystemExit(f"Unmatched signatures: {sorted(missing)}")
-        print(f"PASS - {len(EXPECTED)} methods, including {len(STATIC_ADS | INSTANCE_ADS)} splash targets")
+        print(f"PASS - {len(EXPECTED)} methods, including {len(STATIC_ADS | INSTANCE_ADS)} splash "
+              f"and {len(TELEMETRY)} telemetry targets")
 
 
 if __name__ == "__main__":

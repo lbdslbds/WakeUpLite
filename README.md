@@ -50,7 +50,14 @@ NLog 和 HMS 可能缓存尚未处理的事件。模块先尝试拦截入队，�
 
 推送到 `main`、提交拉取请求或在 [Actions](https://github.com/lbdslbds/WakeUpLite/actions/workflows/android.yml) 中选择 **Run workflow** 都会触发编译和测试。每次构建提供两个版本，包名相同，任选其一。
 
-两版使用 **Temurin JDK 27** 编译和运行规则测试，Java 源码和 JVM 字节码目标均为 27。Lite 使用独立的 D8 9.6.3，Yuki 使用 Gradle 9.9.2 和 Android Gradle 插件内置的 Kotlin 支持，Kotlin 的 JVM 目标跟随 Java。云端检查入口和共享规则的类文件版本（71，不启用预览特性），并核对 APK 的最低和目标 API。两版仅支持 **Android 16 及以上**，最低 API 为 36，编译和目标 API 均为 37。手机无需安装 JDK。
+两版在 Ubuntu 26.04 上使用 **Temurin JDK 27** 的最新稳定补丁编译和运行规则测试。Java 和 Kotlin 的 JVM 目标均为 27。云端检查入口和共享规则的类文件版本（71，不启用预览特性），并核对 APK 的最低和目标 API。两版仅支持 **Android 16 及以上**，最低 API 为 36，目标 API 为 37。手机无需安装 JDK。
+
+| 构建工具 | 版本 |
+| --- | --- |
+| Android 编译 SDK、Build Tools、Command-line Tools | 37.2、37.0.0、24.0 |
+| AAPT2、D8/R8 | 9.5.3-16666295、9.6.3 |
+| Yuki 的 Gradle、Android Gradle 插件 | 9.9.4、9.5.3 |
+| Yuki 的 Kotlin、KSP | 2.5.0、2.3.16 |
 
 | 版本 | 入口 | 适用场景 |
 | --- | --- | --- |

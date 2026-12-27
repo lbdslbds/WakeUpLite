@@ -10,7 +10,7 @@ buildscript {
 
 plugins {
     id("com.android.application") version "9.5.3"
-    id("com.google.devtools.ksp") version "2.3.12"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 java {
@@ -19,7 +19,10 @@ java {
 
 android {
     namespace = "dev.local.wakeuplite"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    buildToolsVersion = "37.0.0"
     defaultConfig {
         applicationId = "dev.local.wakeuplite"
         minSdk = 36
@@ -37,6 +40,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_27
     }
 }
+
+logger.lifecycle("Yuki D8/R8 ${com.android.tools.r8.Version.getVersionString()}")
 
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")

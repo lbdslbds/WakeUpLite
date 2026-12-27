@@ -6,13 +6,36 @@ build=${GITHUB_RUN_NUMBER:-1}
 java --version
 javac --version | grep -E '^javac 27([.+-]|$)'
 javac_opts=(--release 27 -encoding UTF-8)
-sdk="$ANDROID_HOME/platforms/android-37.0/android.jar"
-tools="$ANDROID_HOME/build-tools/36.0.0"
-if [[ ! -f "$sdk" || ! -x "$tools/aapt2" ]]; then
-  "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
+platform=android-37.2
+build_tools=37.0.0
+cmdline_tools=24.0
+aapt_version=9.5.3-16666295
+gradle_version=9.9.4
+sdk="$ANDROID_HOME/platforms/$platform/android.jar"
+tools="$ANDROID_HOME/build-tools/$build_tools"
+cmdline="$ANDROID_HOME/cmdline-tools/$cmdline_tools"
+
+# The runner's 'latest' directory may contain an older sdkmanager. Only use it to bootstrap.
+if [[ ! -x "$cmdline/bin/sdkmanager" ]]; then
+  "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+    --channel=0 --install "cmdline-tools;$cmdline_tools"
 fi
-export PATH="$tools:$PATH"
-mkdir -p out/{classes,tests,dex,artifacts}
+"$cmdline/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 --install \
+  "platforms;$platform" "build-tools;$build_tools"
+[[ -f "$sdk" && -x "$tools/zipalign" && -x "$tools/apksigner" ]]
+mkdir -p out/{bin,classes,tests,dex,artifacts}
+
+# Match the stable Google Maven AAPT2 shipped with AGP for Lite and both APK checks.
+curl -fsSL --proto '=https' --retry 3 \
+  "https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/$aapt_version/aapt2-$aapt_version-linux.jar" \
+  -o out/aapt2.jar
+echo 'fa1014cb1431622d292ef55ba870e75882ea19987bec541698b912f446a2d08f  out/aapt2.jar' | sha256sum -c -
+unzip -p out/aapt2.jar aapt2 > out/bin/aapt2
+chmod +x out/bin/aapt2
+export PATH="$PWD/out/bin:$tools:$cmdline/bin:$PATH"
+echo "Android SDK $platform, Build Tools $build_tools, Command-line Tools $cmdline_tools"
+aapt2 version
+
 curl -fsSL --retry 3 --proto '=https' https://repo.maven.apache.org/maven2/io/github/libxposed/api/102.0.0/api-102.0.0.aar -o out/api.aar
 echo '423484a6e1807e7a423c4b88fcd8176d104318259d91791877fed88fe91479d0  out/api.aar' | sha256sum -c -
 unzip -p out/api.aar classes.jar > out/api.jar
@@ -29,6 +52,7 @@ if [[ "$variant" == lite ]]; then
   # Use a D8 release that reads Java 27 class files independently of the SDK packaging tools.
   curl -fsSL --proto '=https' --retry 3 https://dl.google.com/dl/android/maven2/com/android/tools/r8/9.6.3/r8-9.6.3.jar -o out/r8.jar
   echo '1b6a1ae2e088c7821256c71e1e5df7b0d0b1e4ed397bede779bfe116754895ac  out/r8.jar' | sha256sum -c -
+  java -cp out/r8.jar com.android.tools.r8.D8 --version
   jar --create --file out/module.jar -C out/classes .
   java -cp out/r8.jar com.android.tools.r8.D8 --release --min-api 36 --lib "$sdk" \
     --classpath out/api.jar --output out/dex out/module.jar
@@ -38,10 +62,10 @@ if [[ "$variant" == lite ]]; then
   zip -qj0 out/base.apk out/dex/classes.dex
   (cd lite/resources && zip -q ../../out/base.apk META-INF/xposed/*)
 else
-  curl -fsSL --proto '=https' --retry 3 https://services.gradle.org/distributions/gradle-9.9.2-bin.zip -o out/gradle.zip
-  echo '971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b  out/gradle.zip' | sha256sum -c -
+  curl -fsSL --proto '=https' --retry 3 "https://services.gradle.org/distributions/gradle-$gradle_version-bin.zip" -o out/gradle.zip
+  echo 'b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b  out/gradle.zip' | sha256sum -c -
   unzip -q out/gradle.zip -d out
-  out/gradle-9.9.2/bin/gradle --no-daemon --console=plain -p yuki assembleRelease
+  "out/gradle-$gradle_version/bin/gradle" --no-daemon --console=plain -p yuki assembleRelease
   python3 tests/verify_java.py yuki yuki/build
   cp yuki/build/outputs/apk/release/*-unsigned.apk out/base.apk
 fi

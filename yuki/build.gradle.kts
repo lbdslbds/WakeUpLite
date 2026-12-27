@@ -21,7 +21,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orElse("1").get().toInt()
-        versionName = "1.0.$versionCode"
+        versionName = "1.1.$versionCode"
     }
     sourceSets.getByName("main") {
         java.srcDir("../src")
@@ -34,8 +34,8 @@ android {
 }
 
 dependencies {
-    compileOnly(files("../out/api-82.jar"))
+    compileOnly("io.github.libxposed:api:102.0.0")
     implementation("com.highcapable.yukihookapi:yukihook-core:1.5.2")
-    implementation("com.highcapable.yukihookapi:yukihook-runtime-xposed82:1.5.2")
+    implementation("com.highcapable.yukihookapi:yukihook-runtime-libxposed:1.5.2")
     ksp("com.highcapable.yukihookapi:yukihook-compiler:1.5.2")
 }

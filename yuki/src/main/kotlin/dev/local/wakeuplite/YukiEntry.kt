@@ -1,48 +1,45 @@
 package dev.local.wakeuplite
 
 import android.widget.Toast
-import com.highcapable.yukihookapi.annotation.xposed.YukiHookXposed82Entry
+import com.highcapable.yukihookapi.annotation.xposed.YukiHookLibXposedEntry
 import com.highcapable.yukihookapi.hook.factory.encase
 import com.highcapable.yukihookapi.hook.xposed.YukiHookXposedModule
 
-/** YukiHook 1.5.2 adapter. It shares all lookups and filters with the small API 82 build. */
-@YukiHookXposed82Entry(modulePackageName = "dev.local.wakeuplite", generateModuleStatus = false)
+/** YukiHook generates the libxposed entry and META-INF/xposed files at build time. */
+@YukiHookLibXposedEntry(
+    minApiVersion = 102,
+    targetApiVersion = 102,
+    scope = [Rules.PKG],
+    staticScope = true
+)
 object YukiEntry : YukiHookXposedModule {
     override fun onHook() = encase {
         loadApp(Rules.PKG) {
             withProcess(Rules.PKG) {
                 withApplicationReady { app ->
                     Rules.install(app) { target, rule, accessor ->
-                        var noted = false
-                        fun noteOnce() {
-                            if (!noted) {
-                                noted = true
-                                Rules.note(rule)
-                            }
-                        }
-                        target.hook {
+                        target.intercept {
                             when (rule) {
-                                Rules.TABS -> before {
-                                    val previous = args[1]
+                                Rules.TABS -> {
+                                    val previous = arg(1)
                                     val tabs = Rules.tabs(previous, accessor)
-                                    if (tabs !== previous) {
-                                        arg(1).set(tabs)
-                                        noteOnce()
-                                    }
+                                    if (tabs === previous) proceed()
+                                    else proceed(arrayOf(arg(0), tabs)).also { Rules.note(rule) }
                                 }
-                                Rules.PROFILE_UI -> after {
-                                    Rules.trimProfile(instance, result, accessor)
-                                    noteOnce()
+                                Rules.PROFILE_UI -> proceed().also { view ->
+                                    Rules.trimProfile(instance, view, accessor)
+                                    Rules.note(rule)
                                 }
-                                Rules.UPDATE, Rules.WARMUP -> before {
-                                    result = null
-                                    noteOnce()
+                                Rules.UPDATE, Rules.WARMUP -> {
+                                    Rules.note(rule)
+                                    null
                                 }
-                                Rules.LOGIN_ACTIVITY, Rules.LOGIN_FRAGMENT -> before {
-                                    result = null
+                                Rules.LOGIN_ACTIVITY, Rules.LOGIN_FRAGMENT -> {
+                                    Rules.note(rule)
                                     Toast.makeText(app, "精简模块已关闭 WakeUp 账号登录", Toast.LENGTH_SHORT).show()
-                                    noteOnce()
+                                    null
                                 }
+                                else -> proceed()
                             }
                         }
                     }

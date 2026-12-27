@@ -2,10 +2,5 @@
     package="dev.local.wakeuplite" android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <application android:label="@string/app_name" android:allowBackup="false"
-        android:icon="@drawable/ic_module">
-        <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposedminversion" android:value="82" />
-        <meta-data android:name="xposeddescription" android:value="@string/module_desc" />
-        <meta-data android:name="xposedscope" android:resource="@array/scope" />
-    </application>
+        android:description="@string/module_desc" android:icon="@drawable/ic_module" />
 </manifest>

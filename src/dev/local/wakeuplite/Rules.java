@@ -10,10 +10,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
-import java.lang.reflect.Member;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+
+import io.github.libxposed.api.error.XposedFrameworkError;
 
 /** WakeUp 6.9.2 (582), main process only. No account data or preferences are read. */
 public final class Rules {
@@ -30,11 +32,12 @@ public final class Rules {
     private static final String[] LABELS = {
             "学习页", "首页更新检查", "号码预登录", "我的页面", "登录入口 A", "登录入口 B"
     };
+    private static final boolean[] NOTED = new boolean[LABELS.length];
 
     private Rules() {}
 
     public interface Installer {
-        void register(Member target, int rule, Method accessor);
+        void register(Executable target, int rule, Method accessor);
     }
 
     public static boolean matches(String name, int build) {
@@ -59,7 +62,7 @@ public final class Rules {
             try {
                 resolve(app.getClassLoader(), installer, rule);
                 count++;
-            } catch (Exception | LinkageError e) {
+            } catch (Exception | LinkageError | XposedFrameworkError e) {
                 warn(rule, e);
             }
         }
@@ -142,26 +145,30 @@ public final class Rules {
         return view;
     }
 
+    private static void hideProfileRow(View root, int id, String name) {
+        View row = find(root, id, name);
+        if (!(row instanceof LinearLayout)) return;
+        row.setVisibility(View.GONE);
+        if (!(row.getParent() instanceof LinearLayout)) return;
+        LinearLayout list = (LinearLayout) row.getParent();
+        int pos = list.indexOfChild(row);
+        View divider = pos > 0 ? list.getChildAt(pos - 1) : null;
+        // Only the plain, unlabelled separator immediately above this row belongs to it.
+        if (divider != null && divider.getClass() == View.class && divider.getId() == View.NO_ID) {
+            divider.setVisibility(View.GONE);
+        }
+    }
+
     /** Only touch views returned by the profile fragment. Never change identity or VIP state. */
     public static void trimProfile(Object fragment, Object result, Method cardGetter)
             throws ReflectiveOperationException {
         if (!(result instanceof View)) return;
         View root = (View) result;
         View login = find(root, 0x7f0907a2, "mine_user_login_view");
-        View vip = find(root, 0x7f09071f, "ll_mine_tab_content_view_vip");
         View card = find(root, 0x7f090720, "ll_mine_vip_card");
         if (login != null) login.setVisibility(View.GONE);
-        if (vip != null) {
-            vip.setVisibility(View.GONE);
-            if (vip.getParent() instanceof LinearLayout) {
-                LinearLayout list = (LinearLayout) vip.getParent();
-                int pos = list.indexOfChild(vip);
-                View divider = pos > 0 ? list.getChildAt(pos - 1) : null;
-                if (divider != null && divider.getClass() == View.class && divider.getId() == View.NO_ID) {
-                    divider.setVisibility(View.GONE);
-                }
-            }
-        }
+        hideProfileRow(root, 0x7f09071f, "ll_mine_tab_content_view_vip");
+        hideProfileRow(root, 0x7f090717, "ll_mine_tab_content_view_course");
         if (card != null) {
             card.setVisibility(View.GONE);
             // The fragment caches this ComposeView in a Kotlin lazy property. Detach only
@@ -174,6 +181,8 @@ public final class Rules {
     }
 
     public static void note(int rule) {
+        if (NOTED[rule]) return;
+        NOTED[rule] = true;
         Log.i(TAG, "已处理 " + LABELS[rule]);
     }
 

@@ -3,6 +3,7 @@ package dev.local.wakeuplite;
 import android.app.Activity;
 import android.app.Application;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -40,16 +41,15 @@ public final class Rules {
         void register(Executable target, int rule, Method accessor);
     }
 
-    public static boolean matches(String name, int build) {
+    public static boolean matches(String name, long build) {
         return "6.9.2".equals(name) && build == 582;
     }
 
-    @SuppressWarnings("deprecation")
     static boolean supported(Application app) {
         if (!PKG.equals(app.getPackageName())) return false;
         try {
-            PackageInfo info = app.getPackageManager().getPackageInfo(PKG, 0);
-            if (matches(info.versionName, info.versionCode)) return true;
+            PackageInfo info = app.getPackageManager().getPackageInfo(PKG, PackageManager.PackageInfoFlags.of(0));
+            if (matches(info.versionName, info.getLongVersionCode())) return true;
             Log.i(TAG, "版本不匹配，保留原行为");
         } catch (Exception e) {
             Log.w(TAG, "无法读取应用版本，保留原行为");

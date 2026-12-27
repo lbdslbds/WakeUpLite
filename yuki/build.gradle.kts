@@ -22,8 +22,8 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "dev.local.wakeuplite"
-        minSdk = 26
-        targetSdk = 35
+        minSdk = 36
+        targetSdk = 37
         versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orElse("1").get().toInt()
         versionName = "1.1.$versionCode"
     }

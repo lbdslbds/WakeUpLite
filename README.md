@@ -41,7 +41,7 @@ NLog 和 HMS 可能缓存尚未处理的事件。模块先尝试拦截入队，�
 
 ## 安装和恢复
 
-1. 使用 Android 8 或更高版本，确认 LSPosed 支持 libxposed API 102，并核对 WakeUp 的版本。
+1. 使用 Android 16（API 36）或更高版本，确认 LSPosed 支持 libxposed API 102，并核对 WakeUp 的版本。
 2. 安装一种已签名的模块 APK。在 LSPosed 中启用「WakeUp 精简」，确认作用域只有「WakeUp 课程表」。从旧入口版本升级后请重新检查启用状态。模块没有单独的桌面图标。
 3. 强制停止 WakeUp 后从桌面打开，再测试从后台返回、小组件刷新、课程提醒和教务导入。确认可以正常进入主页、切换周次、打开“我的”并手动检查更新。
 4. 要恢复原行为，在 LSPosed 中关闭模块，再强制停止并重新打开 WakeUp。无需清除数据。
@@ -50,7 +50,7 @@ NLog 和 HMS 可能缓存尚未处理的事件。模块先尝试拦截入队，�
 
 推送到 `main`、提交拉取请求或在 [Actions](https://github.com/lbdslbds/WakeUpLite/actions/workflows/android.yml) 中选择 **Run workflow** 都会触发编译和测试。每次构建提供两个版本，包名相同，任选其一。
 
-两版使用 **Temurin JDK 27** 编译和运行规则测试，Java 源码和 JVM 字节码目标均为 27。Lite 使用独立的 D8 9.6.3，Yuki 使用 Gradle 9.9.2 和 Android Gradle 插件内置的 Kotlin 支持，Kotlin 的 JVM 目标跟随 Java。云端检查入口和共享规则的类文件版本（71，不启用预览特性），再核对 APK 的 DEX 格式和最低 Android 版本。手机无需安装 JDK，最低仍为 Android 8.0（API 26）。
+两版使用 **Temurin JDK 27** 编译和运行规则测试，Java 源码和 JVM 字节码目标均为 27。Lite 使用独立的 D8 9.6.3，Yuki 使用 Gradle 9.9.2 和 Android Gradle 插件内置的 Kotlin 支持，Kotlin 的 JVM 目标跟随 Java。云端检查入口和共享规则的类文件版本（71，不启用预览特性），并核对 APK 的最低和目标 API。两版仅支持 **Android 16 及以上**，最低 API 为 36，编译和目标 API 均为 37。手机无需安装 JDK。
 
 | 版本 | 入口 | 适用场景 |
 | --- | --- | --- |

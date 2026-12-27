@@ -46,6 +46,7 @@ def verify(variant, path):
         assert props["staticScope"] == "true" and props.get("autoHotReload", "false") == "false"
         definitions = {}
         required = {
+            "getLongVersionCode", "Landroid/content/pm/PackageManager$PackageInfoFlags;",
             "ll_mine_tab_content_view_course", "attachBaseContext", "FastAdPreferencePreloadProvider",
             "MainServerManager", "AdSdkFileProvider", "FastAdStrategyConfig", "SplashBoostUtil",
             "o0OOo0oO.o000000O", "o0OOo0o.o000oOoO", "o0O00o0O.OooO0o", "OoooOOo",
@@ -57,7 +58,6 @@ def verify(variant, path):
             if not re.fullmatch(r"classes\d*\.dex", name):
                 continue
             dex = apk.read(name)
-            assert dex[:8] in (b"dex\n035\0", b"dex\n037\0", b"dex\n038\0"), "DEX newer than Android 8"
             assert b"Lde/robv/android/xposed/" not in dex, "legacy API reference"
             required = {t for t in required if t.encode() not in dex}
             definitions.update(classes(dex))

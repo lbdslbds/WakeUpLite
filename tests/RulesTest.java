@@ -110,6 +110,7 @@ public final class RulesTest {
         splashCallbacks();
         telemetry();
         if (!Rules.matches("6.9.2", 582) || Rules.matches("6.9.2", 581)
+                || Rules.matches("6.9.2", (1L << 32) + 582)
                 || Rules.matches("6.9.3", 582) || Rules.matches(null, 582)) throw new AssertionError();
         Tab a = new Tab("calendar"), b = new Tab("schedule"), c = new Tab("learn"), d = new Tab("mine");
         Method getter = Tab.class.getDeclaredMethod("key");

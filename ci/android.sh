@@ -30,7 +30,7 @@ if [[ "$variant" == lite ]]; then
   curl -fsSL --proto '=https' --retry 3 https://dl.google.com/dl/android/maven2/com/android/tools/r8/9.6.3/r8-9.6.3.jar -o out/r8.jar
   echo '1b6a1ae2e088c7821256c71e1e5df7b0d0b1e4ed397bede779bfe116754895ac  out/r8.jar' | sha256sum -c -
   jar --create --file out/module.jar -C out/classes .
-  java -cp out/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib "$sdk" \
+  java -cp out/r8.jar com.android.tools.r8.D8 --release --min-api 36 --lib "$sdk" \
     --classpath out/api.jar --output out/dex out/module.jar
   aapt2 compile --dir res -o out/resources.zip
   aapt2 link -I "$sdk" --manifest AndroidManifest.xml --replace-version \
@@ -53,8 +53,8 @@ zipalign -f -P 16 4 out/base.apk "$unsigned"
 python3 tests/verify_module.py "$variant" "$unsigned"
 aapt2 dump badging "$unsigned" > out/manifest.txt
 grep -F "package: name='dev.local.wakeuplite' versionCode='$build'" out/manifest.txt
-grep -Fx "minSdkVersion:'26'" out/manifest.txt
-grep -Fx "targetSdkVersion:'35'" out/manifest.txt
+grep -Fx "minSdkVersion:'36'" out/manifest.txt
+grep -Fx "targetSdkVersion:'37'" out/manifest.txt
 aapt2 dump permissions "$unsigned"
 
 # An isolated key only for this job. The persistent installation key stays offline.

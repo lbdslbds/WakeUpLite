@@ -39,7 +39,35 @@ public final class RulesTest {
         };
     }
 
-    private static void telemetry() throws Exception {
+    private static Set<String> targets(String file, Rules.Version version, int count) throws Exception {
+        Set<String> expected = new HashSet<>();
+        for (String row : Files.readAllLines(Path.of("tests", file))) {
+            String[] parts = row.split(" ", 2);
+            if ((parts[0].equals("*") || parts[0].equals(version.name)) && !expected.add(parts[1])) {
+                throw new AssertionError("Duplicate target " + row);
+            }
+        }
+        if (expected.size() != count) throw new AssertionError(version + " " + file + " " + expected);
+        return expected;
+    }
+
+    private static String signature(boolean isStatic, String owner, String name, String[] parameters, boolean flag) {
+        String args = String.join("", Arrays.stream(parameters).map(RulesTest::descriptor).toList());
+        return (isStatic ? "static " : "instance ") + descriptor(owner) + " " + name
+                + " (" + args + ")" + (flag ? "Z" : "V");
+    }
+
+    private static void splash(Rules.Version version) throws Exception {
+        Set<String> missing = targets("splash.txt", version, version == Rules.Version.V700 ? 26 : 30);
+        SplashAds.register(version, (owner, name, action, isStatic, parameters) -> {
+            boolean flag = action == SplashAds.Action.RETURN_TRUE || action == SplashAds.Action.RETURN_FALSE;
+            String row = action + " " + signature(isStatic, owner, name, parameters, flag);
+            if (!missing.remove(row)) throw new AssertionError(row);
+        });
+        if (!missing.isEmpty()) throw new AssertionError(missing);
+    }
+
+    private static void telemetryResolution() throws Exception {
         ClassLoader loader = Monitor.class.getClassLoader();
         String monitor = Monitor.class.getName();
         Telemetry.resolve(loader, Telemetry.Kind.PROVIDER, monitor, "onCreate");
@@ -52,14 +80,13 @@ public final class RulesTest {
                 throw new AssertionError("Accepted incompatible method " + name);
             } catch (NoSuchMethodException expected) {}
         }
+    }
 
-        Set<String> missing = new HashSet<>(Files.readAllLines(Path.of("tests/telemetry.txt")));
-        if (missing.size() != 33) throw new AssertionError(missing);
-        Telemetry.register((kind, owner, name, parameters) -> {
-            String args = String.join("", Arrays.stream(parameters).map(RulesTest::descriptor).toList());
+    private static void telemetry(Rules.Version version) throws Exception {
+        Set<String> missing = targets("telemetry.txt", version, 33);
+        Telemetry.register(version, (kind, owner, name, parameters) -> {
             boolean provider = kind == Telemetry.Kind.PROVIDER;
-            String row = (kind == Telemetry.Kind.STATIC ? "static " : "instance ") + descriptor(owner)
-                    + " " + name + " (" + args + ")" + (provider ? "Z" : "V");
+            String row = signature(kind == Telemetry.Kind.STATIC, owner, name, parameters, provider);
             Object result = new Telemetry.Block(name, kind).result;
             if (!missing.remove(row) || result != (provider ? Boolean.TRUE : null)) throw new AssertionError(row);
             return true;
@@ -68,12 +95,13 @@ public final class RulesTest {
 
         // Simulate incompatible event sinks. Keep their initializers and still install other groups.
         Set<String> visited = new HashSet<>();
-        Telemetry.register((kind, owner, name, parameters) -> {
+        Telemetry.register(version, (kind, owner, name, parameters) -> {
             visited.add(owner + "." + name);
             return !Set.of("OooOO0", "OooOO0o", "onEvent2").contains(name);
         });
         if (visited.contains("com.zybang.nlog.core.NLog.Oooo0OO")
                 || visited.contains("o0OOoOO.o00oO0o.OooO00o")
+                || visited.contains("o0OoooOo.o0OOooO0.OooO00o")
                 || visited.contains(Rules.PKG + ".log.OooO0O0.OooO0O0")
                 || visited.contains("com.huawei.hms.utils.HMSBIInitializer.initBI")
                 || !visited.contains("com.tencent.rmonitor.launch.AppLaunchMonitorInstaller.onCreate")
@@ -105,13 +133,43 @@ public final class RulesTest {
         if (listener.closed != 1 || listener.failed != 2) throw new AssertionError();
     }
 
+    private static void nightColors() {
+        float[] matrix = LocalDisplay.nightMatrix();
+        for (int i = 0; i < 15; i += 5) {
+            float black = matrix[i + 4];
+            float white = black + 255 * (matrix[i] + matrix[i + 1] + matrix[i + 2]);
+            if (black < 220 || black > 255 || white < 0 || white > 32 || matrix[i + 3] != 0) {
+                throw new AssertionError("Night display contrast");
+            }
+            // A saturated red, green or blue course marker must keep its dominant channel.
+            for (int channel = 0; channel < 3; channel++) {
+                if ((matrix[i + channel] > 0) != (i / 5 == channel)) throw new AssertionError("Course color");
+            }
+        }
+        if (!Arrays.equals(Arrays.copyOfRange(matrix, 15, 20), new float[]{0, 0, 0, 1, 0})) {
+            throw new AssertionError("Alpha must be preserved");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         if (Runtime.version().feature() != 27) throw new AssertionError("Tests require JDK 27");
         splashCallbacks();
-        telemetry();
+        telemetryResolution();
+        for (Rules.Version version : Rules.Version.values()) {
+            splash(version);
+            telemetry(version);
+        }
+        nightColors();
         if (!Rules.matches("6.9.2", 582) || Rules.matches("6.9.2", 581)
                 || Rules.matches("6.9.2", (1L << 32) + 582)
-                || Rules.matches("6.9.3", 582) || Rules.matches(null, 582)) throw new AssertionError();
+                || Rules.matches("6.9.3", 582) || Rules.matches(null, 582)
+                || !Rules.matches("7.0.0", 590) || Rules.matches("7.0.0", (1L << 32) + 590)
+                || Rules.matches("7.0.0", 582) || Rules.matches("6.9.2", 590)
+                || Rules.matches("7.0.0", 591) || Rules.matches("7.0.1", 590)
+                || Rules.matches(null, 590)) throw new AssertionError();
+        Rules.Version current = Rules.Version.from("7.0.0", 590);
+        if (current != Rules.Version.V700 || !"o0000OoO".equals(current.warmup)
+                || !"o0o0OoO.o000OO".equals(current.login)) throw new AssertionError();
         Tab a = new Tab("calendar"), b = new Tab("schedule"), c = new Tab("learn"), d = new Tab("mine");
         Method getter = Tab.class.getDeclaredMethod("key");
         List<Tab> original = Collections.unmodifiableList(Arrays.asList(a, b, c, d));
@@ -122,6 +180,6 @@ public final class RulesTest {
                 Arrays.asList(a, b, c, d, d)}) {
             if (Rules.tabs(value, getter) != value) throw new AssertionError();
         }
-        System.out.println("PASS - version, tabs, ads, 33 telemetry signatures, returns and queue safeguards");
+        System.out.println("PASS - 6.9.2 and 7.0.0, tabs, night colors, 30/26 splash and 33 telemetry targets, callbacks and queue safeguards");
     }
 }

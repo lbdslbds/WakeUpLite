@@ -9,19 +9,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.libxposed.api.error.XposedFrameworkError;
 
-/** Optional telemetry in WakeUp 6.9.2 (582). Only the launch provider returns a value. */
+/** Optional WakeUp telemetry. Only the launch provider returns a value. */
 public final class Telemetry {
     private static final String CONTEXT = "android.content.Context";
     private static final String APP = "android.app.Application";
     private static final String STRING = "java.lang.String";
     private static final String OBJECTS = "[Ljava.lang.Object;";
     private static final String MAP = "java.util.Map";
-    private static final String CONFIG = "o0oo0o0O.o00000";
     private static final String NLOG = "com.zybang.nlog.core.NLog";
-    private static final String LIFECYCLE = "oO0000oo.OooOO0O";
     private static final String TRACKER = "com.zybang.doraemon.tracker.ZybTracker";
-    private static final String EVENT = "o0oooOoO.oO00Oo00";
-    private static final String RLOG = "o0ooO0o.o00000O0";
     private static final String HMS = "com.huawei.hms.support.hianalytics.HiAnalyticsUtils";
     private static final String BI = "com.huawei.hms.utils.HMSBIInitializer";
     private static final String BAIDU = "com.baidu.mobstat.forbes.StatService";
@@ -57,41 +53,51 @@ public final class Telemetry {
         boolean add(Kind kind, String owner, String name, String... parameters);
     }
 
-    static void register(Registrar hooks) {
+    static void register(Rules.Version version, Registrar hooks) {
+        boolean v700 = version == Rules.Version.V700;
+        String config = v700 ? "oO000oOo.o0000" : "o0oo0o0O.o00000";
+        String event = v700 ? "oO00o00.OooO00o" : "o0oooOoO.oO00Oo00";
+        String observer = v700 ? "o0OoooOo.o0OOooO0" : "o0OOoOO.o00oO0o";
+        String bootstrap = v700 ? "o00OooOo.o000oOoO" : "o00.OooO";
+        String lifecycle = v700 ? "oO0OOO0O.OooO0O0" : "oO0000oo.OooOO0O";
+
         // Without its initializer NLog buffers commands indefinitely. Block that queue first.
         boolean queue = hooks.add(Kind.INSTANCE, NLOG, "OooOO0", STRING, OBJECTS);
-        hooks.add(Kind.INSTANCE, TRACKER, "OooO0o", EVENT);
-        hooks.add(Kind.INSTANCE, TRACKER, "OooO0oO", EVENT, "boolean");
-        hooks.add(Kind.INSTANCE, "o0OOoOO.o00oO0o", "OooO0O0", APP); // page observer
+        hooks.add(Kind.INSTANCE, TRACKER, "OooO0o", event);
+        hooks.add(Kind.INSTANCE, TRACKER, "OooO0oO", event, "boolean");
+        hooks.add(Kind.INSTANCE, observer, "OooO0O0", APP);
         if (queue) {
-            hooks.add(Kind.INSTANCE, "o0OOoOO.o00oO0o", "OooO00o");
-            hooks.add(Kind.STATIC, "o00.OooO", "OooO0Oo", APP, CONFIG, STRING);
-            hooks.add(Kind.INSTANCE, LIFECYCLE, "OooOOoo", CONTEXT, CONFIG, STRING);
+            hooks.add(Kind.INSTANCE, observer, "OooO00o");
+            hooks.add(Kind.STATIC, bootstrap, "OooO0Oo", APP, config, STRING);
+            hooks.add(Kind.INSTANCE, lifecycle, "OooOOoo", CONTEXT, config, STRING);
             // Pause and resume can each trigger lazy initialization.
-            hooks.add(Kind.INSTANCE, LIFECYCLE, "OoooOoO", CONTEXT, "java.lang.Object");
-            hooks.add(Kind.INSTANCE, LIFECYCLE, "Ooooo0o", CONTEXT, "java.lang.Object");
-            hooks.add(Kind.INSTANCE, NLOG, "Oooo0OO", CONTEXT, CONFIG, OBJECTS);
-            hooks.add(Kind.INSTANCE, TRACKER, "OooOOoo", APP, CONFIG);
+            hooks.add(Kind.INSTANCE, lifecycle, "OoooOoO", CONTEXT, "java.lang.Object");
+            hooks.add(Kind.INSTANCE, lifecycle, "Ooooo0o", CONTEXT, "java.lang.Object");
+            hooks.add(Kind.INSTANCE, NLOG, "Oooo0OO", CONTEXT, config, OBJECTS);
+            hooks.add(Kind.INSTANCE, TRACKER, "OooOOoo", APP, config);
         }
 
         // Only the exposure reports and WEB_ACTION_STAT observer. Preserve experiments and WebViews.
-        hooks.add(Kind.INSTANCE, "o0O00Oo.OooO", "OooO00o", STRING);
-        hooks.add(Kind.INSTANCE, "o0O00Oo.OooO", "OooO0O0", STRING, STRING);
-        hooks.add(Kind.INSTANCE, "o0O00Oo.OooO", "OooO0OO", STRING, STRING, STRING, STRING, STRING);
+        String exposure = v700 ? "o0OO0oO.OooO0OO" : "o0O00Oo.OooO";
+        hooks.add(Kind.INSTANCE, exposure, "OooO00o", STRING);
+        hooks.add(Kind.INSTANCE, exposure, "OooO0O0", STRING, STRING);
+        hooks.add(Kind.INSTANCE, exposure, "OooO0OO", STRING, STRING, STRING, STRING, STRING);
         hooks.add(Kind.INSTANCE, WEB, "OooO0OO", WEB + "$OooO0OO");
 
         // Both first-event dispatch and flush can construct the RLog worker.
-        boolean dispatch = hooks.add(Kind.STATIC, RLOG, "OooOO0o", "com.zuoyebang.rlog.logger.BaseEvent");
-        boolean flush = hooks.add(Kind.STATIC, RLOG, "OooO0o");
+        String rlog = v700 ? "oO00OOO.OooO" : "o0ooO0o.o00000O0";
+        boolean dispatch = hooks.add(Kind.STATIC, rlog, "OooOO0o", "com.zuoyebang.rlog.logger.BaseEvent");
+        boolean flush = hooks.add(Kind.STATIC, rlog, "OooO0o");
         if (dispatch && flush) {
             hooks.add(Kind.INSTANCE, Rules.PKG + ".log.OooO0O0", "OooO0O0", CONTEXT);
         }
 
         // Preserve the provider's normal return and the app's non-null monitoring facade.
         hooks.add(Kind.PROVIDER, "com.tencent.rmonitor.launch.AppLaunchMonitorInstaller", "onCreate");
-        hooks.add(Kind.STATIC, "o0OOoOo.o0ooOOo", "OooO00o", CONTEXT);
-        hooks.add(Kind.INSTANCE, "o0o0O0o.OooOo", "addTag", STRING);
-        hooks.add(Kind.INSTANCE, "o0o0O0o.OooOo", "reportAppFullLaunch");
+        String monitor = v700 ? "o0ooO0OO.o00O0OOO" : "o0o0O0o.OooOo";
+        hooks.add(Kind.STATIC, v700 ? "o0OooooO.o0OO0o00" : "o0OOoOo.o0ooOOo", "OooO00o", CONTEXT);
+        hooks.add(Kind.INSTANCE, monitor, "addTag", STRING);
+        hooks.add(Kind.INSTANCE, monitor, "reportAppFullLaunch");
 
         // HMS BI buffers events before startup. Do not touch push token or delivery APIs.
         boolean events = hooks.add(Kind.INSTANCE, HMS, "onEvent", CONTEXT, STRING, MAP);
@@ -131,10 +137,12 @@ public final class Telemetry {
     }
 
     public static void install(Application app, Installer installer) {
-        if (installed.get() || !Rules.supported(app) || !installed.compareAndSet(false, true)) return;
+        if (installed.get()) return;
+        Rules.Version version = Rules.version(app);
+        if (version == null || !installed.compareAndSet(false, true)) return;
         ClassLoader loader = app.getClassLoader();
         int[] count = {0, 0};
-        register((kind, owner, name, parameters) -> {
+        register(version, (kind, owner, name, parameters) -> {
             count[1]++;
             String label = owner + "." + name;
             try {

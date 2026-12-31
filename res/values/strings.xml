@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">WakeUp 精简</string>
-    <string name="module_desc">仅适用于 Android 16 及以上的 WakeUp 6.9.2（582）。拦截开屏广告初始化和预加载、使用统计和崩溃上报，移除学习页，关闭启动更新检查、号码预登录和账号登录入口。隐藏会员推广、我购买的课程、我的收藏、电脑端扫码和帮助与反馈。</string>
+    <string name="module_desc">适用于 Android 16 及以上的 WakeUp 7.0.0（590）和 6.9.2（582）。在“我的”中提供本地夜间和极简模式。拦截开屏广告初始化和预加载、使用统计和崩溃上报，移除学习页，关闭启动更新检查、号码预登录和账号登录入口。隐藏会员推广、我购买的课程、我的收藏、电脑端扫码和帮助与反馈。</string>
 </resources>

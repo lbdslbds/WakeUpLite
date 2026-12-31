@@ -18,7 +18,7 @@ import java.util.List;
 
 import io.github.libxposed.api.error.XposedFrameworkError;
 
-/** WakeUp 6.9.2 (582), main process only. No account data or preferences are read. */
+/** Main process only. No account data or host preferences are read. */
 public final class Rules {
     public static final String PKG = "com.suda.yzune.wakeupschedule";
     static final String TAG = "WakeUpLite";
@@ -26,7 +26,28 @@ public final class Rules {
     private static final String PROFILE = PKG + ".profile.pages.main.";
     private static final String FRAGMENT = "androidx.fragment.app.Fragment";
     private static final String CHECK = PKG + ".launch.popup.HomeDialogHelper$initData$2$checkUpdateJob$1";
-    private static final String LOGIN = "o0OoOoO0.o0000O0";
+
+    enum Version {
+        V692("6.9.2", 582, "o0000O00", "o0OoOoO0.o0000O0"),
+        V700("7.0.0", 590, "o0000OoO", "o0o0OoO.o000OO");
+
+        final String name, warmup, login;
+        final long build;
+
+        Version(String name, long build, String warmup, String login) {
+            this.name = name;
+            this.build = build;
+            this.warmup = warmup;
+            this.login = login;
+        }
+
+        static Version from(String name, long build) {
+            for (Version version : values()) {
+                if (version.build == build && version.name.equals(name)) return version;
+            }
+            return null;
+        }
+    }
 
     public static final int TABS = 0, UPDATE = 1, WARMUP = 2, PROFILE_UI = 3,
             LOGIN_ACTIVITY = 4, LOGIN_FRAGMENT = 5;
@@ -42,33 +63,39 @@ public final class Rules {
     }
 
     public static boolean matches(String name, long build) {
-        return "6.9.2".equals(name) && build == 582;
+        return Version.from(name, build) != null;
     }
 
-    static boolean supported(Application app) {
-        if (!PKG.equals(app.getPackageName())) return false;
+    static Version version(Application app) {
+        if (!PKG.equals(app.getPackageName())) return null;
         try {
             PackageInfo info = app.getPackageManager().getPackageInfo(PKG, PackageManager.PackageInfoFlags.of(0));
-            if (matches(info.versionName, info.getLongVersionCode())) return true;
+            Version version = Version.from(info.versionName, info.getLongVersionCode());
+            if (version != null) return version;
             Log.i(TAG, "版本不匹配，保留原行为");
         } catch (Exception e) {
             Log.w(TAG, "无法读取应用版本，保留原行为");
         }
-        return false;
+        return null;
     }
 
     public static void install(Application app, Installer installer) {
-        if (!supported(app)) return;
+        Version version = version(app);
+        if (version == null) return;
         int count = 0;
         for (int rule = 0; rule < LABELS.length; rule++) {
             try {
-                resolve(app.getClassLoader(), installer, rule);
+                resolve(app.getClassLoader(), installer, version, rule);
                 count++;
+                if (rule == PROFILE_UI) {
+                    app.registerActivityLifecycleCallbacks(new LocalDisplay(MAIN + "ScheduleActivity"));
+                }
             } catch (Exception | LinkageError | XposedFrameworkError e) {
                 warn(rule, e);
             }
         }
-        Log.i(TAG, "已注册 " + count + "/" + LABELS.length + " 项，仅限主进程 6.9.2 (582)");
+        Log.i(TAG, "已注册 " + count + "/" + LABELS.length + " 项，仅限主进程 "
+                + version.name + " (" + version.build + ")");
     }
 
     static Class<?> type(ClassLoader loader, String name) throws ClassNotFoundException {
@@ -82,7 +109,8 @@ public final class Rules {
         return target;
     }
 
-    static void resolve(ClassLoader loader, Installer hooks, int rule) throws ReflectiveOperationException {
+    static void resolve(ClassLoader loader, Installer hooks, Version version, int rule)
+            throws ReflectiveOperationException {
         switch (rule) {
             case TABS:
                 Class<?> adapter = type(loader, MAIN + "OooOo");
@@ -99,7 +127,7 @@ public final class Rules {
                 return;
             case WARMUP:
                 // Require the coroutine's recorded owner as well as the short obfuscated name.
-                Method warm = method(type(loader, MAIN + "ScheduleActivity"), "o0000O00", void.class);
+                Method warm = method(type(loader, MAIN + "ScheduleActivity"), version.warmup, void.class);
                 Class<?> job = type(loader, MAIN + "ScheduleActivity$preOptimizeLogin$1");
                 if (!warm.equals(job.getEnclosingMethod())) throw new NoSuchMethodException();
                 hooks.register(warm, rule, null);
@@ -112,11 +140,11 @@ public final class Rules {
                         LayoutInflater.class, ViewGroup.class, Bundle.class), rule, card);
                 return;
             case LOGIN_ACTIVITY:
-                hooks.register(method(type(loader, LOGIN), "OooOO0O", void.class,
+                hooks.register(method(type(loader, version.login), "OooOO0O", void.class,
                         Activity.class, int.class), rule, null);
                 return;
             case LOGIN_FRAGMENT:
-                hooks.register(method(type(loader, LOGIN), "OooOO0o", void.class,
+                hooks.register(method(type(loader, version.login), "OooOO0o", void.class,
                         type(loader, FRAGMENT), int.class), rule, null);
                 return;
             default:
@@ -141,24 +169,24 @@ public final class Rules {
         return copy;
     }
 
-    private static View find(View root, int id, String name) {
-        View view = root.findViewById(id);
-        if (view == null || !name.equals(view.getResources().getResourceEntryName(id))) return null;
-        return view;
+    private static View find(View root, String name) {
+        // 7.0.0 renumbered the views but retained the host's resource names.
+        int id = root.getResources().getIdentifier(name, "id", PKG);
+        return id == 0 ? null : root.findViewById(id);
     }
 
-    private static void hideProfileRow(View root, int id, String name) {
-        View row = find(root, id, name);
-        if (!(row instanceof LinearLayout)) return;
+    private static LinearLayout hideProfileRow(View root, String name) {
+        View row = find(root, name);
+        if (!(row instanceof LinearLayout layout)) return null;
         row.setVisibility(View.GONE);
-        if (!(row.getParent() instanceof LinearLayout)) return;
-        LinearLayout list = (LinearLayout) row.getParent();
+        if (!(row.getParent() instanceof LinearLayout list)) return null;
         int pos = list.indexOfChild(row);
         View divider = pos > 0 ? list.getChildAt(pos - 1) : null;
         // Only the plain, unlabelled separator immediately above this row belongs to it.
         if (divider != null && divider.getClass() == View.class && divider.getId() == View.NO_ID) {
             divider.setVisibility(View.GONE);
         }
+        return layout;
     }
 
     /** Only touch views returned by the profile fragment. Never change identity or VIP state. */
@@ -166,15 +194,15 @@ public final class Rules {
             throws ReflectiveOperationException {
         if (!(result instanceof View)) return;
         View root = (View) result;
-        View login = find(root, 0x7f0907a2, "mine_user_login_view");
-        View card = find(root, 0x7f090720, "ll_mine_vip_card");
+        View login = find(root, "mine_user_login_view");
+        View card = find(root, "ll_mine_vip_card");
         if (login != null) login.setVisibility(View.GONE);
-        hideProfileRow(root, 0x7f09071b, "ll_mine_tab_content_view_my_collection");
-        hideProfileRow(root, 0x7f09071f, "ll_mine_tab_content_view_vip");
-        hideProfileRow(root, 0x7f090717, "ll_mine_tab_content_view_course");
-        hideProfileRow(root, 0x7f09071e, "ll_mine_tab_content_view_qr_scan");
-        // In 6.9.2 "kf" is 帮助与反馈. The adjacent "new_help_feedback" row is 常见问题.
-        hideProfileRow(root, 0x7f090719, "ll_mine_tab_content_view_kf");
+        hideProfileRow(root, "ll_mine_tab_content_view_my_collection");
+        hideProfileRow(root, "ll_mine_tab_content_view_vip");
+        hideProfileRow(root, "ll_mine_tab_content_view_course");
+        hideProfileRow(root, "ll_mine_tab_content_view_qr_scan");
+        // "kf" is 帮助与反馈. The adjacent "new_help_feedback" row is 常见问题.
+        LinearLayout anchor = hideProfileRow(root, "ll_mine_tab_content_view_kf");
         if (card != null) {
             card.setVisibility(View.GONE);
             // The fragment caches this ComposeView in a Kotlin lazy property. Detach only
@@ -184,6 +212,7 @@ public final class Rules {
                 ((LinearLayout) card.getParent()).removeView(card);
             }
         }
+        LocalDisplay.addControls(anchor);
     }
 
     public static void note(int rule) {

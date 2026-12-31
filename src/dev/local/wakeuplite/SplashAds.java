@@ -9,15 +9,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.libxposed.api.error.XposedFrameworkError;
 
-/** WakeUp 6.9.2 (582) only. Install after attachBaseContext, before the startup providers. */
+/** Install after attachBaseContext, before the startup providers. */
 public final class SplashAds {
-    private static final String GATES = "o0OOo0oO.o000000O";
-    private static final String BRIDGE = "o0OOo0o.o000oOoO";
-    private static final String LISTENER = "o0OOo0oO.o00000O";
     private static final String FAST = "com.homework.fastad.";
-    private static final String BOOST = FAST + "splash.tool.SplashBoostUtil";
     private static final String INIT_CALLBACK = FAST + "util.OooO00o";
-    private static final String ADAPTER = "o0O0OO0O.Oooo000";
     private static final AtomicBoolean installed = new AtomicBoolean();
 
     public interface Installer {
@@ -69,62 +64,90 @@ public final class SplashAds {
     }
 
     public static void install(Application app, Installer installer) {
-        if (installed.get() || !Rules.supported(app) || !installed.compareAndSet(false, true)) return;
-        SplashAds hooks = new SplashAds(app.getClassLoader(), installer);
-        hooks.register();
+        if (installed.get()) return;
+        Rules.Version version = Rules.version(app);
+        if (version == null || !installed.compareAndSet(false, true)) return;
+        SplashAds hooks = new SplashAds(app.getClassLoader(), installer, version);
+        register(version, hooks::add);
         Log.i(Rules.TAG, "开屏规则已注册 " + hooks.registered + "/" + hooks.attempted);
     }
 
     private final ClassLoader loader;
     private final Installer installer;
+    private final Rules.Version version;
     private int registered, attempted;
 
-    private SplashAds(ClassLoader loader, Installer installer) {
+    private SplashAds(ClassLoader loader, Installer installer, Rules.Version version) {
         this.loader = loader;
         this.installer = installer;
+        this.version = version;
     }
 
-    private void register() {
+    interface Registrar {
+        void add(String owner, String name, Action action, boolean isStatic, String... parameters);
+
+        default void manager(String name, String method) {
+            add("com.fastad." + name, method, Action.FAIL_INIT, true, INIT_CALLBACK);
+        }
+    }
+
+    static void register(Rules.Version version, Registrar hooks) {
+        boolean v700 = version == Rules.Version.V700;
+        String gates = v700 ? "o0Ooo0oo.o00O0000" : "o0OOo0oO.o000000O";
+        String bridge = v700 ? "o0Ooo0oO.o000OO00" : "o0OOo0o.o000oOoO";
+        String listener = v700 ? "o0Ooo0oo.o00O000" : "o0OOo0oO.o00000O";
+
         // Only these providers do ad startup work. Preserve their original boolean results.
-        add(FAST + "init.FastAdPreferencePreloadProvider", "onCreate", Action.RETURN_TRUE, false);
-        add("com.byazt.om.MainServerManager", "onCreate", Action.RETURN_FALSE, false);
-        add("com.kwad.sdk.api.proxy.app.AdSdkFileProvider", "onCreate", Action.RETURN_TRUE, false);
+        hooks.add(FAST + "init.FastAdPreferencePreloadProvider", "onCreate", Action.RETURN_TRUE, false);
+        hooks.add("com.byazt.om.MainServerManager", "onCreate", Action.RETURN_FALSE, false);
 
         // Both launch paths have a normal no-ad branch. Leave Activity lifecycle and routing intact.
-        add(GATES, "OooO0Oo", Action.RETURN_FALSE, true); // coldSplash
-        add(GATES, "OooO00o", Action.RETURN_FALSE, true); // hotSplash
+        hooks.add(gates, "OooO0Oo", Action.RETURN_FALSE, true); // coldSplash
+        hooks.add(gates, "OooO00o", Action.RETURN_FALSE, true); // hotSplash
         for (String method : new String[]{"OooO0Oo", "OooO0OO"}) {
-            add(BRIDGE, method, Action.DISMISS, true,
-                    "android.app.Activity", "androidx.lifecycle.Lifecycle", LISTENER);
+            hooks.add(bridge, method, Action.DISMISS, true,
+                    "android.app.Activity", "androidx.lifecycle.Lifecycle", listener);
         }
 
         // Suppress host bootstrap, FastAd initialization and its configuration fetch.
-        add(BRIDGE, "OooO0o0", Action.SKIP, true, "android.app.Application", "java.lang.String",
-                "boolean", "java.lang.String", "java.lang.String");
-        add("o0O00o0O.OooO0o", "OooOOo", Action.SKIP, false);
-        add(FAST + "strategy.FastAdStrategyConfig", "OooOoO0", Action.SKIP, false);
-        // Cached API fill, timeout fallback and ad creative preload. Never hook Glide globally.
-        add(BOOST, "OooO00o", Action.SKIP, true, "java.lang.String", "boolean");
-        add(BOOST, "OooO0Oo", Action.SKIP, true, FAST + "strategy.OooOO0O");
-        add(FAST + "strategy.OooOOO0", "OooO0o", Action.SKIP, false, FAST + "model.CodePos");
+        if (v700) {
+            hooks.add(bridge, "OooO0o0", Action.SKIP, true, "android.app.Application",
+                    "java.lang.String", "java.lang.String", "java.lang.String");
+            hooks.add("o0OO0ooO.o0OoOo0", "OooOo00", Action.SKIP, false);
+            // The delayed fill now launches the exposeBoostRequest coroutine on FastSplashSpot.
+            hooks.add(FAST + "splash.FastSplashSpot", "OoooooO", Action.SKIP, false);
+            hooks.add("o0OOOo00.OooOo", "OooO0O0", Action.SKIP, true, FAST + "strategy.OooOO0O");
+        } else {
+            hooks.add(bridge, "OooO0o0", Action.SKIP, true, "android.app.Application", "java.lang.String",
+                    "boolean", "java.lang.String", "java.lang.String");
+            hooks.add("o0O00o0O.OooO0o", "OooOOo", Action.SKIP, false);
+            String boost = FAST + "splash.tool.SplashBoostUtil";
+            hooks.add(boost, "OooO00o", Action.SKIP, true, "java.lang.String", "boolean");
+            hooks.add(boost, "OooO0Oo", Action.SKIP, true, FAST + "strategy.OooOO0O");
+        }
+        hooks.add(FAST + "strategy.FastAdStrategyConfig", "OooOoO0", Action.SKIP, false);
+        hooks.add(FAST + "strategy.OooOOO0", v700 ? "OooO0Oo" : "OooO0o",
+                Action.SKIP, false, FAST + "model.CodePos");
 
-        manager("baidu.FastAdBDManager", "initBaiduSDK");
-        manager("csj.FastAdCsjManager", "initCsjSDK");
-        manager("hc.FastAdHcManager", "initHcSDK");
-        manager("ks.FastAdKsManager", "initKsSdk");
-        manager("ylh.FastAdYlhManager", "initYlhSDK");
-        manager("youku.FastAdYkManager", "initYoukuSDK");
+        // Kuaishou and its provider are absent from the 7.0.0 APK.
+        if (!v700) {
+            hooks.add("com.kwad.sdk.api.proxy.app.AdSdkFileProvider", "onCreate", Action.RETURN_TRUE, false);
+            hooks.manager("ks.FastAdKsManager", "initKsSdk");
+            hooks.add("com.fastad.ks.KsSplashAdapter", "OooOooo", Action.FAIL_LOAD, false);
+            hooks.add("com.fastad.ks.KsHalfSplashAdapter", "OooOooo", Action.FAIL_LOAD, false);
+        }
+        hooks.manager("baidu.FastAdBDManager", "initBaiduSDK");
+        hooks.manager("csj.FastAdCsjManager", "initCsjSDK");
+        hooks.manager("hc.FastAdHcManager", "initHcSDK");
+        hooks.manager("ylh.FastAdYlhManager", "initYlhSDK");
+        hooks.manager("youku.FastAdYkManager", "initYoukuSDK");
+        // In 7.0.0 OooOooo still exists but shows an already loaded ad.
         for (String adapter : new String[]{
                 "api.ApiSplashAdapter", "baidu.BDSplashAdapter", "baidu.BDHalfSplashAdapter",
                 "csj.CsjSplashAdapter", "csj.CsjHalfSplashAdapter", "hc.HcSplashAdapter",
-                "ks.KsSplashAdapter", "ks.KsHalfSplashAdapter", "ylh.YlhSplashAdapter",
-                "ylh.YlhHalfSplashAdapter", "youku.YkSplashAdapter"}) {
-            add("com.fastad." + adapter, "OooOooo", Action.FAIL_LOAD, false);
+                "ylh.YlhSplashAdapter", "ylh.YlhHalfSplashAdapter", "youku.YkSplashAdapter"}) {
+            hooks.add("com.fastad." + adapter, v700 ? "OooOoo" : "OooOooo", Action.FAIL_LOAD, false);
         }
-    }
-
-    private void manager(String name, String method) {
-        add("com.fastad." + name, method, Action.FAIL_INIT, true, INIT_CALLBACK);
     }
 
     // Resolve each target independently; an incompatible channel must not disable the others.
@@ -148,9 +171,11 @@ public final class SplashAds {
             } else if (action == Action.FAIL_INIT) {
                 callback = Rules.method(types[0], "fail", void.class, int.class, String.class);
             } else if (action == Action.FAIL_LOAD) {
-                Class<?> parent = Rules.type(loader, ADAPTER);
+                boolean v700 = version == Rules.Version.V700;
+                Class<?> parent = Rules.type(loader, v700 ? "o0OOOOoO.oo000o" : "o0O0OO0O.Oooo000");
                 if (!parent.isAssignableFrom(klass)) throw new NoSuchMethodException(label);
-                callback = Rules.method(parent, "OoooOOo", void.class, int.class, String.class);
+                callback = Rules.method(parent, v700 ? "o000oOoO" : "OoooOOo",
+                        void.class, int.class, String.class);
             }
             installer.intercept(target, new Block(label, action, callback));
             registered++;

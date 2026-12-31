@@ -5,7 +5,7 @@ from pathlib import Path
 
 def verify(variant, root):
     entry = {"lite": "Entry", "yuki": "YukiEntry"}[variant]
-    required = {entry, "Rules", "Telemetry", "SplashAds"}
+    required = {entry, "Rules", "LocalDisplay", "Telemetry", "SplashAds"}
     found = set()
     for path in Path(root).rglob("dev/local/wakeuplite/*.class"):
         if path.stem not in required:

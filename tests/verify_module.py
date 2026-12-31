@@ -4,19 +4,11 @@ import struct
 import sys
 import zipfile
 
-from verify_apk import ADAPTERS, MANAGERS, TELEMETRY
+from verify_apk import BUILDS, HOST, PROFILE_IDS, signatures
 
 PREFIX = "META-INF/xposed/"
-HOST = "com.suda.yzune.wakeupschedule"
 ENTRIES = {"lite": "Entry", "yuki": "YukiEntry_YukiHookXposedInit"}
 API = b"Lio/github/libxposed/api/"
-PROFILE_ROWS = {
-    "ll_mine_tab_content_view_my_collection": 0x7F09071B,
-    "ll_mine_tab_content_view_vip": 0x7F09071F,
-    "ll_mine_tab_content_view_course": 0x7F090717,
-    "ll_mine_tab_content_view_qr_scan": 0x7F09071E,
-    "ll_mine_tab_content_view_kf": 0x7F090719,
-}
 
 
 def classes(dex):
@@ -53,14 +45,20 @@ def verify(variant, path):
         assert props["staticScope"] == "true" and props.get("autoHotReload", "false") == "false"
         definitions = {}
         required = {
+            "dev.local.wakeuplite.display", "本地夜间模式", "本地极简模式",
+            "精简模块已关闭 WakeUp 账号登录", "getIdentifier", *PROFILE_IDS,
             "getLongVersionCode", "Landroid/content/pm/PackageManager$PackageInfoFlags;",
-            "attachBaseContext", "FastAdPreferencePreloadProvider",
-            "MainServerManager", "AdSdkFileProvider", "FastAdStrategyConfig", "SplashBoostUtil",
-            "o0OOo0oO.o000000O", "o0OOo0o.o000oOoO", "o0O00o0O.OooO0o", "OoooOOo",
-            *MANAGERS.values(), *(cls.replace("/", ".") for cls in ADAPTERS | MANAGERS.keys()),
-            *(owner[1:-1].replace("/", ".") for owner, _, _ in TELEMETRY),
-            *(method for _, method, _ in TELEMETRY),
+            "attachBaseContext", "ScheduleActivity$preOptimizeLogin$1", "getEnclosingMethod",
         }
+        for version, build in BUILDS.items():
+            required.update({version, build.warmup, build.failure})
+            for owner in (build.router, build.listener, build.adapter):
+                required.add(owner[1:-1].replace("/", "."))
+            for file in ("splash.txt", "telemetry.txt"):
+                for owner, method, _ in signatures(file, version):
+                    # The SDK manager and adapter names share a prefix added at runtime.
+                    required.add(owner[1:-1].replace("/", ".").removeprefix("com.fastad."))
+                    required.add(method)
         for name in apk.namelist():
             if not re.fullmatch(r"classes\d*\.dex", name):
                 continue
@@ -69,12 +67,11 @@ def verify(variant, path):
             required = {t for t in required if t.encode() not in dex}
             dex_classes = dict(classes(dex))
             if b"Ldev/local/wakeuplite/Rules;" in dex_classes:
-                for row, resource_id in PROFILE_ROWS.items():
-                    assert row.encode() in dex and struct.pack("<I", resource_id) in dex, row
                 assert b"ll_mine_tab_content_view_new_help_feedback" not in dex, "keep the FAQ row"
             definitions.update(dex_classes)
         assert not required, ("missing filters", sorted(required))
         assert b"Ldev/local/wakeuplite/Rules;" in definitions, "missing profile rules"
+        assert b"Ldev/local/wakeuplite/LocalDisplay;" in definitions, "missing local display options"
         assert b"Ldev/local/wakeuplite/SplashAds;" in definitions, "missing splash rule installer"
         assert b"Ldev/local/wakeuplite/Telemetry;" in definitions, "missing telemetry rule installer"
         assert not any(key.startswith(API) for key in definitions), "framework classes bundled"
@@ -84,7 +81,7 @@ def verify(variant, path):
             assert current in definitions and current not in seen, ("bad entry superclass", current)
             seen.add(current)
             current = definitions[current]
-    print(f"PASS - {entry}, API 102, single scope, 5 profile rows, splash SDKs, telemetry, compile-only framework")
+    print(f"PASS - {entry}, API 102, single scope, profile, splash and telemetry for both builds, compile-only framework")
 
 
 if __name__ == "__main__":

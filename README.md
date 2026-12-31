@@ -2,7 +2,9 @@
 
 [![Android](https://github.com/lbdslbds/WakeUpLite/actions/workflows/android.yml/badge.svg)](https://github.com/lbdslbds/WakeUpLite/actions/workflows/android.yml)
 
-这是为不使用 WakeUp 账号的用户编写的非官方 LSPosed 模块，适配 Android 版 WakeUp 课程表 6.9.2（版本码 582）。两个版本都使用 [libxposed API 102](https://libxposed.github.io/api/io/github/libxposed/api/XposedInterface.html#API_102)，仅在 `com.suda.yzune.wakeupschedule` 主进程运行。模块不修改原安装包，不清除应用数据。
+这是为不使用 WakeUp 账号的用户编写的非官方 LSPosed 模块，适配 Android 版 WakeUp 课程表 **7.0.0（版本码 590）** 和 **6.9.2（版本码 582）**。Lite 和 YukiHook 都使用 [libxposed API 102](https://libxposed.github.io/api/io/github/libxposed/api/XposedInterface.html#API_102)，仅在 `com.suda.yzune.wakeupschedule` 主进程运行。模块不修改原安装包，不清除应用数据。
+
+模块同时核对版本名和完整版本码，其他组合保留原行为。7.0.0 的适配以[应用宝](https://sj.qq.com/appdetail/com.suda.yzune.wakeupschedule)原包为准。两版的“我的”页面使用相同的资源名，模块在该页面内按名称查找控件，跳过找不到的项目。
 
 ## 功能范围
 
@@ -16,11 +18,20 @@
 
 学习页的 WebView 使用延迟初始化，从不打开该页时，启动内存的变化可能很小。不同渠道、热更新及设备环境都可能影响结果。
 
+## 本地显示
+
+在“我的”里可以分别开启以下两个开关。两项默认关闭，设置保存在 WakeUp 本机数据中的独立偏好文件里，重启后保留。无需登录，原版的主题开关和会员权益保持原样。
+
+- **本地夜间模式**　对主界面的浅色窗口应用深色滤镜，课表配色和背景图片也会随之变化。已使用深色主题、关闭硬件加速或已有独立图层的窗口会跳过处理。独立弹窗、其他活动页面和桌面小组件不受影响。
+- **本地极简模式**　隐藏主界面的状态栏和系统导航栏，从屏幕边缘滑动可临时显示。在识别到“日程、课表、我的”三项底栏时收起“日程”入口，保留“课表”和“我的”。布局不匹配时保留底栏。日程数据和页面顺序不变。
+
+在“我的”中关闭相应开关即可恢复。禁用模块并重启 WakeUp 后，两项显示效果都会消失。
+
 ## 开屏广告
 
-两版共用 [SplashAds.java](src/dev/local/wakeuplite/SplashAds.java)。在 WakeUp 主进程的 `BaseApplication.attachBaseContext` 返回后核对版本，提前拦截 FastAd 配置预读及穿山甲、快手的启动监听注册。若早期入口不可用，应用创建后会再尝试注册，已经执行过的初始化无法撤销。
+两版共用 [SplashAds.java](src/dev/local/wakeuplite/SplashAds.java)。在 WakeUp 主进程的 `BaseApplication.attachBaseContext` 返回后核对版本，提前拦截 FastAd 配置预读及穿山甲的启动监听注册。6.9.2 还会拦截快手的启动监听注册。若早期入口不可用，应用创建后会再尝试注册，已经执行过的初始化无法撤销。
 
-已核对 6.9.2（582）的百度、穿山甲、汇川、快手、优量汇、优酷六个初始化入口及 11 个开屏请求入口，包含 FastAd 自有 API 和半屏适配器。若调用仍到达开屏请求入口，模块会通知应用结束等待。不会模拟广告观看成功或发放奖励。
+7.0.0 包含百度、穿山甲、汇川、优量汇、优酷 5 个初始化入口和 9 个开屏请求入口。6.9.2 另含快手，共 6 个初始化入口和 11 个请求入口。两版均覆盖 FastAd 自有 API 和半屏适配器。若调用仍到达开屏请求入口，模块会通知应用结束等待。不会模拟广告观看成功或发放奖励。
 
 **注意**　这些 SDK 和 FastAd 初始化入口也被其他广告位共用，信息流、插屏和激励广告可能无法使用。需要这些功能时请禁用模块并重启应用。规则不拦截全局网络、图片加载器或系统组件。方法拦截不能保证所有广告类都不被加载，也不能覆盖其他进程或热更新新增的调用。
 
@@ -39,7 +50,11 @@
 
 NLog 和 HMS 可能缓存尚未处理的事件。模块先尝试拦截入队，若关键入口无法注册，则保留该组的初始化。RLog 也会先检查分发和刷新入口。模块保留桌面小组件需要的上下文读取，不更改系统日志、隐私设置、全局网络、提醒调度或课表存储。规则只覆盖指定版本主进程中已定位的路径，无法保证所有 SDK 类都不加载或完全没有数据上报。
 
-## 安装和恢复
+## 安装、升级和恢复
+
+从 [GitHub Releases](https://github.com/lbdslbds/WakeUpLite/releases/latest) 下载正式版。日常使用推荐 Lite。Lite 和 YukiHook 使用同一包名和发布证书，任选其一即可。**旧版正式包可直接覆盖升级**，无需卸载模块或清除 WakeUp 数据。临时签名的测试包与正式版签名不同，如提示签名冲突，请只卸载旧的精简模块，保留 WakeUp 课程表本体。
+
+正式版签名证书的 SHA-256 指纹为 `8a5dd8fc6ab986b76ed11f175d5d8cfdf8f8123ef312b311c564d3964fc4ef72`。每个版本的 APK 文件校验值见对应 Release 的 `SHA256SUMS`。
 
 1. 使用 Android 16（API 36）或更高版本，确认 LSPosed 支持 libxposed API 102，并核对 WakeUp 的版本。
 2. 安装一种已签名的模块 APK。在 LSPosed 中启用「WakeUp 精简」，确认作用域只有「WakeUp 课程表」。从旧入口版本升级后请重新检查启用状态。模块没有单独的桌面图标。
@@ -70,6 +85,15 @@ NLog 和 HMS 可能缓存尚未处理的事件。模块先尝试拦截入队，�
 
 ## 验证
 
-运行 `adb logcat -s WakeUpLite:I` 可查看规则注册和首次执行情况。“开屏规则已注册 30/30”和“统计规则已注册 33/33”表示全部目标已提交注册。“已拦截”表示对应调用实际发生。上游拦截生效时，下游 SDK 可能根本不会被调用。使用 `adb shell dumpsys meminfo com.suda.yzune.wakeupschedule` 可以比较启用前后同一场景的 TOTAL PSS，建议多次冷启动并比较中位数。
+运行 `adb logcat -s WakeUpLite:I` 可查看规则注册和首次执行情况。正常注册时应看到下列数量。
 
-云端测试检查版本门槛、页面顺序、对象复用、异常输入、开屏返回值和回调，对比 [统计方法签名](tests/telemetry.txt) 并模拟事件入口缺失。云端还校验签名前后的 API 102 入口、DEX 继承关系、唯一作用域、课程菜单、广告和统计规则。需要核对具体 APK 的方法签名时，可以在本地执行 `python tests/verify_apk.py WakeUp-6.9.2.apk`。测试不上传原包，也不能代替真机验证。
+| WakeUp 版本 | 主界面和登录 | 开屏规则 | 统计规则 |
+| --- | --- | --- | --- |
+| 7.0.0（590） | 6/6 | 26/26 | 33/33 |
+| 6.9.2（582） | 6/6 | 30/30 | 33/33 |
+
+“已拦截”表示对应调用实际发生。上游拦截生效时，下游 SDK 可能根本不会被调用。使用 `adb shell dumpsys meminfo com.suda.yzune.wakeupschedule` 可以比较启用前后同一场景的 TOTAL PSS，建议多次冷启动并比较中位数。
+
+云端测试检查版本门槛、页面顺序、对象复用、异常输入、开屏返回值和回调，按版本对比[开屏方法签名](tests/splash.txt)和[统计方法签名](tests/telemetry.txt)，并模拟事件入口缺失。两份清单首列的 `*` 表示两个版本共用。云端还校验签名前后的 API 102 入口、DEX 继承关系、唯一作用域、课程菜单、广告和统计规则。
+
+在项目根目录执行 `python tests/verify_apk.py WakeUp-7.0.0.apk`，也可传入 6.9.2 原包的路径。脚本从 APK 清单识别包名、版本名与版本码，核对方法签名、开屏适配器继承关系及“我的”页面资源名。测试不上传原包，也不能代替真机验证。

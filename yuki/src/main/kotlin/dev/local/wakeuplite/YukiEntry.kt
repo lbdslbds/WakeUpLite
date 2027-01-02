@@ -42,7 +42,8 @@ object YukiEntry : YukiHookXposedModule {
                                     else proceed(arrayOf(arg(0), tabs)).also { Rules.note(rule) }
                                 }
                                 Rules.PROFILE_UI -> proceed().also { view ->
-                                    Rules.trimProfile(instance, view, accessor)
+                                    Rules.trimProfile(instance, view, accessor,
+                                        Rules.version(app) == Rules.Version.V700)
                                     Rules.note(rule)
                                 }
                                 Rules.UPDATE, Rules.WARMUP -> {
@@ -53,6 +54,19 @@ object YukiEntry : YukiHookXposedModule {
                                     Rules.note(rule)
                                     Toast.makeText(app, "精简模块已关闭 WakeUp 账号登录", Toast.LENGTH_SHORT).show()
                                     null
+                                }
+                                Rules.VIP_CHECK, Rules.VIP_LOGIN -> {
+                                    Rules.note(rule)
+                                    true
+                                }
+                                Rules.VIP_USER -> {
+                                    val upgraded = VipUnlock.upgrade(app.classLoader, proceed())
+                                    Rules.note(rule)
+                                    upgraded
+                                }
+                                Rules.VIP_CARD -> proceed().also {
+                                    VipUnlock.showCard(arg(0), app.classLoader)
+                                    Rules.note(rule)
                                 }
                                 else -> proceed()
                             }

@@ -74,7 +74,8 @@ public final class Entry extends XposedModule {
                 return result;
             case Rules.PROFILE_UI:
                 Object view = chain.proceed();
-                Rules.trimProfile(chain.getThisObject(), view, accessor);
+                Rules.trimProfile(chain.getThisObject(), view, accessor,
+                        Rules.version(app) == Rules.Version.V700);
                 Rules.note(rule);
                 return view;
             case Rules.UPDATE:
@@ -86,6 +87,19 @@ public final class Entry extends XposedModule {
                 Rules.note(rule);
                 Toast.makeText(app, "精简模块已关闭 WakeUp 账号登录", Toast.LENGTH_SHORT).show();
                 return null;
+            case Rules.VIP_CHECK:
+            case Rules.VIP_LOGIN:
+                Rules.note(rule);
+                return Boolean.TRUE;
+            case Rules.VIP_USER:
+                Object original = chain.proceed();
+                Rules.note(rule);
+                return VipUnlock.upgrade(app.getClassLoader(), original);
+            case Rules.VIP_CARD:
+                Object cardResult = chain.proceed();
+                VipUnlock.showCard(chain.getArg(0), app.getClassLoader());
+                Rules.note(rule);
+                return cardResult;
             default:
                 return chain.proceed();
         }

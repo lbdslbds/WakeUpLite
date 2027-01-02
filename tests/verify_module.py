@@ -49,7 +49,14 @@ def verify(variant, path):
             "精简模块已关闭 WakeUp 账号登录", "getIdentifier", *PROFILE_IDS,
             "getLongVersionCode", "Landroid/content/pm/PackageManager$PackageInfoFlags;",
             "attachBaseContext", "ScheduleActivity$preOptimizeLogin$1", "getEnclosingMethod",
+            # WakeUp 7.0.0 membership unlock: predicate, cached identity and local login state.
+            "o0ooO000.OooOo00", "o0o0OOo0.o0000O00",
+            "com.suda.yzune.wakeupschedule.login.api.UserInfo", "vipStatus", "vipEndTime",
+            "isPermanentVip", "vipType", "10001", "VIP会员", "OooO", "OooOO0",
+            "o00oO0o", "o000OOo", "oo000o", "尊享权益", "setVisibility",
         }
+        # 7.0.0 keeps the VIP card and 会员专属 row, so those two resource names are no longer hidden.
+        required.difference_update({"ll_mine_vip_card", "ll_mine_tab_content_view_vip"})
         for version, build in BUILDS.items():
             required.update({version, build.warmup, build.failure})
             for owner in (build.router, build.listener, build.adapter):
@@ -74,6 +81,7 @@ def verify(variant, path):
         assert b"Ldev/local/wakeuplite/LocalDisplay;" in definitions, "missing local display options"
         assert b"Ldev/local/wakeuplite/SplashAds;" in definitions, "missing splash rule installer"
         assert b"Ldev/local/wakeuplite/Telemetry;" in definitions, "missing telemetry rule installer"
+        assert b"Ldev/local/wakeuplite/VipUnlock;" in definitions, "missing local VIP state"
         assert not any(key.startswith(API) for key in definitions), "framework classes bundled"
         current = b"L" + entry.replace(".", "/").encode() + b";"
         seen = set()

@@ -170,6 +170,10 @@ public final class RulesTest {
         Rules.Version current = Rules.Version.from("7.0.0", 590);
         if (current != Rules.Version.V700 || !"o0000OoO".equals(current.warmup)
                 || !"o0o0OoO.o000OO".equals(current.login)) throw new AssertionError();
+        // WakeUp 7.0.0-only VIP unlock rule ids and local identity constants.
+        if (Rules.VIP_CHECK != 6 || Rules.VIP_USER != 7 || Rules.VIP_LOGIN != 8 || Rules.VIP_CARD != 9
+                || VipUnlock.END_SECONDS * 1000L <= System.currentTimeMillis()
+                || !"10001".equals(VipUnlock.LOCAL_UID)) throw new AssertionError();
         Tab a = new Tab("calendar"), b = new Tab("schedule"), c = new Tab("learn"), d = new Tab("mine");
         Method getter = Tab.class.getDeclaredMethod("key");
         List<Tab> original = Collections.unmodifiableList(Arrays.asList(a, b, c, d));
@@ -180,6 +184,6 @@ public final class RulesTest {
                 Arrays.asList(a, b, c, d, d)}) {
             if (Rules.tabs(value, getter) != value) throw new AssertionError();
         }
-        System.out.println("PASS - 6.9.2 and 7.0.0, tabs, night colors, 30/26 splash and 33 telemetry targets, callbacks and queue safeguards");
+        System.out.println("PASS - 6.9.2 and 7.0.0, tabs, night colors, 30/26 splash and 33 telemetry targets, VIP rule ids, callbacks and queue safeguards");
     }
 }

@@ -5,9 +5,11 @@ from pathlib import Path
 
 def verify(variant, root):
     entry = {"lite": "Entry", "yuki": "YukiEntry"}[variant]
-    required = {entry, "Rules", "LocalDisplay", "Telemetry", "SplashAds", "VipUnlock"}
+    required = {entry, "Rules", "Telemetry", "SplashAds", "VipUnlock"}
     found = set()
     for path in Path(root).rglob("dev/local/wakeuplite/*.class"):
+        if path.stem.split("$", 1)[0] == "LocalDisplay":
+            raise ValueError(f"Obsolete local display code in {path}")
         if path.stem not in required:
             continue
         with path.open("rb") as stream:

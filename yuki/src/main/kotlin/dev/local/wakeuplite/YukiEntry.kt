@@ -42,8 +42,7 @@ object YukiEntry : YukiHookXposedModule {
                                     else proceed(arrayOf(arg(0), tabs)).also { Rules.note(rule) }
                                 }
                                 Rules.PROFILE_UI -> proceed().also { view ->
-                                    Rules.trimProfile(instance, view, accessor,
-                                        Rules.version(app) == Rules.Version.V700)
+                                    Rules.trimProfile(instance, view)
                                     Rules.note(rule)
                                 }
                                 Rules.UPDATE, Rules.WARMUP -> {

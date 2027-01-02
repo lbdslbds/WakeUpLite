@@ -1,12 +1,18 @@
-"""Check a stock WakeUp APK against the rules for its manifest version, offline."""
+"""Check the stock WakeUp 7.0.0 (590) APK against the module's rules offline."""
 import re
 import struct
 import sys
 import zipfile
 from pathlib import Path
-from typing import NamedTuple
 
 HOST = "com.suda.yzune.wakeupschedule"
+VERSION_NAME = "7.0.0"
+VERSION_CODE = 590
+WARMUP = "o0000OoO"
+ROUTER = "Lo0o0OoO/o000OO;"
+LISTENER = "Lo0Ooo0oo/o00O000;"
+ADAPTER = "Lo0OOOOoO/oo000o;"
+FAILURE = "o000oOoO"
 APP = "L" + HOST.replace(".", "/") + "/"
 TAB = APP + "tab/pages/main/"
 PROFILE = APP + "profile/pages/main/"
@@ -20,52 +26,33 @@ PROFILE_ROWS = {
 PROFILE_IDS = PROFILE_ROWS | {"mine_user_login_view", "ll_mine_vip_card"}
 
 
-class Build(NamedTuple):
-    code: int
-    warmup: str
-    router: str
-    listener: str
-    adapter: str
-    failure: str
-
-
-BUILDS = {
-    "6.9.2": Build(582, "o0000O00", "Lo0OoOoO0/o0000O0;", "Lo0OOo0oO/o00000O;",
-                   "Lo0O0OO0O/Oooo000;", "OoooOOo"),
-    "7.0.0": Build(590, "o0000OoO", "Lo0o0OoO/o000OO;", "Lo0Ooo0oo/o00O000;",
-                   "Lo0OOOOoO/oo000o;", "o000oOoO"),
-}
-
-
-def signatures(file, version):
+def signatures(file):
     """Read the same independent method lists that the Java registration tests use."""
     result = {}
     for row in Path(__file__).with_name(file).read_text(encoding="ascii").splitlines():
-        release, *_, kind, owner, method, signature = row.split()
+        fields = row.split()
+        kind, owner, method, signature = fields[1:] if file == "splash.txt" else fields
         key = owner, method, signature
-        if (release not in BUILDS and release != "*") or kind not in {"static", "instance"}:
+        if key in result or kind not in {"static", "instance"}:
             raise ValueError(row)
-        if release in {"*", version}:
-            if key in result:
-                raise ValueError(row)
-            result[key] = kind == "static"
+        result[key] = kind == "static"
     return result
 
 
-def core(build):
+def core():
     return {
         (APP + "launch/BaseApplication;", "onCreate", "()V"),
         (APP + "launch/BaseApplication;", "attachBaseContext", "(Landroid/content/Context;)V"),
         (TAB + "OooOo;", "<init>", "(Landroidx/fragment/app/FragmentManager;Ljava/util/List;)V"),
         (TAB + "o00Oo0;", "OooO0O0", "()Ljava/lang/String;"),
-        (TAB + "ScheduleActivity;", build.warmup, "()V"),
+        (TAB + "ScheduleActivity;", WARMUP, "()V"),
         (TAB + "ScheduleActivity$preOptimizeLogin$1;", "invokeSuspend", f"({OBJ}){OBJ}"),
         (UPDATE, "invokeSuspend", f"({OBJ}){OBJ}"),
         (PROFILE + "ProfileMainFragment;", "onCreateView",
          "(Landroid/view/LayoutInflater;Landroid/view/ViewGroup;Landroid/os/Bundle;)Landroid/view/View;"),
         (PROFILE + "ProfileMainFragment;", "o00Oo0", "()Landroidx/compose/ui/platform/ComposeView;"),
-        (build.router, "OooOO0O", "(Landroid/app/Activity;I)V"),
-        (build.router, "OooOO0o", "(Landroidx/fragment/app/Fragment;I)V"),
+        (ROUTER, "OooOO0O", "(Landroid/app/Activity;I)V"),
+        (ROUTER, "OooOO0o", "(Landroidx/fragment/app/Fragment;I)V"),
     }
 
 
@@ -104,7 +91,7 @@ def manifest_version(xml):
                 attrs[string(word(pos + 4))] = string(value) if xml[pos + 15] == 3 else value
             name = attrs.get("versionName")
             code = (attrs.get("versionCodeMajor", 0) << 32) | attrs.get("versionCode", 0)
-            if attrs.get("package") != HOST or name not in BUILDS or BUILDS[name].code != code:
+            if (attrs.get("package"), name, code) != (HOST, VERSION_NAME, VERSION_CODE):
                 raise ValueError(f"Unsupported APK: {attrs.get('package')} {name} ({code})")
             return name
         offset += size
@@ -178,14 +165,13 @@ def main():
             version = manifest_version(apk.read("AndroidManifest.xml"))
         except ValueError as error:
             raise SystemExit(str(error)) from error
-        build = BUILDS[version]
-        splash = signatures("splash.txt", version)
-        telemetry = signatures("telemetry.txt", version)
-        callbacks = {(build.listener, "OooO0OO", "()V"),
+        splash = signatures("splash.txt")
+        telemetry = signatures("telemetry.txt")
+        callbacks = {(LISTENER, "OooO0OO", "()V"),
                      ("Lcom/homework/fastad/util/OooO00o;", "fail", "(ILjava/lang/String;)V")}
-        failure = (build.adapter, build.failure, "(ILjava/lang/String;)V")
+        failure = (ADAPTER, FAILURE, "(ILjava/lang/String;)V")
         static_checks = splash | telemetry | dict.fromkeys(callbacks | {failure}, False)
-        expected = core(build) | set(static_checks)
+        expected = core() | set(static_checks)
         owners = {owner for owner, _, _ in expected}
         missing, parents = expected.copy(), {}
         for name in apk.namelist():
@@ -196,16 +182,16 @@ def main():
         for owner, _, _ in splash:
             if owner.endswith("SplashAdapter;"):
                 parent, seen = parents.get(owner), {owner}
-                while parent and parent != build.adapter and parent not in seen:
+                while parent and parent != ADAPTER and parent not in seen:
                     seen.add(parent)
                     parent = parents.get(parent)
-                if parent != build.adapter:
+                if parent != ADAPTER:
                     raise SystemExit(f"Unexpected splash adapter superclass: {owner}")
         resources = apk.read("resources.arsc")
         for name in PROFILE_IDS | {"ll_mine_tab_content_view_new_help_feedback"}:
             if name.encode() not in resources and name.encode("utf-16le") not in resources:
                 raise SystemExit(f"Missing profile resource: {name}")
-        print(f"PASS - WakeUp {version} ({build.code}), {len(expected)} methods, "
+        print(f"PASS - WakeUp {version} ({VERSION_CODE}), {len(expected)} methods, "
               f"{len(splash)} splash and {len(telemetry)} telemetry targets, profile resources")
 
 

@@ -74,8 +74,7 @@ public final class Entry extends XposedModule {
                 return result;
             case Rules.PROFILE_UI:
                 Object view = chain.proceed();
-                Rules.trimProfile(chain.getThisObject(), view, accessor,
-                        Rules.version(app) == Rules.Version.V700);
+                Rules.trimProfile(chain.getThisObject(), view);
                 Rules.note(rule);
                 return view;
             case Rules.UPDATE:

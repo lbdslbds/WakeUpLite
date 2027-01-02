@@ -4,11 +4,13 @@ import struct
 import sys
 import zipfile
 
-from verify_apk import BUILDS, HOST, PROFILE_IDS, signatures
+from verify_apk import ADAPTER, FAILURE, HOST, LISTENER, PROFILE_IDS, ROUTER, VERSION_NAME, WARMUP, signatures
 
 PREFIX = "META-INF/xposed/"
 ENTRIES = {"lite": "Entry", "yuki": "YukiEntry_YukiHookXposedInit"}
 API = b"Lio/github/libxposed/api/"
+OBSOLETE = ("6.9.2", "本地夜间模式", "本地极简模式", "dev.local.wakeuplite.display",
+            "Ldev/local/wakeuplite/LocalDisplay", "ks.FastAdKsManager", "splash.tool.SplashBoostUtil")
 
 
 def classes(dex):
@@ -43,9 +45,12 @@ def verify(variant, path):
                      if line and not line.startswith("#"))
         assert props["minApiVersion"] == props["targetApiVersion"] == "102", props
         assert props["staticScope"] == "true" and props.get("autoHotReload", "false") == "false"
+        resources = apk.read("resources.arsc")
+        for text in OBSOLETE:
+            assert text.encode() not in resources and text.encode("utf-16le") not in resources, text
         definitions = {}
         required = {
-            "dev.local.wakeuplite.display", "本地夜间模式", "本地极简模式",
+            VERSION_NAME, WARMUP, FAILURE,
             "精简模块已关闭 WakeUp 账号登录", "getIdentifier", *PROFILE_IDS,
             "getLongVersionCode", "Landroid/content/pm/PackageManager$PackageInfoFlags;",
             "attachBaseContext", "ScheduleActivity$preOptimizeLogin$1", "getEnclosingMethod",
@@ -55,30 +60,30 @@ def verify(variant, path):
             "isPermanentVip", "vipType", "10001", "VIP会员", "OooO", "OooOO0",
             "o00oO0o", "o000OOo", "oo000o", "尊享权益", "setVisibility",
         }
-        # 7.0.0 keeps the VIP card and 会员专属 row, so those two resource names are no longer hidden.
-        required.difference_update({"ll_mine_vip_card", "ll_mine_tab_content_view_vip"})
-        for version, build in BUILDS.items():
-            required.update({version, build.warmup, build.failure})
-            for owner in (build.router, build.listener, build.adapter):
-                required.add(owner[1:-1].replace("/", "."))
-            for file in ("splash.txt", "telemetry.txt"):
-                for owner, method, _ in signatures(file, version):
-                    # The SDK manager and adapter names share a prefix added at runtime.
-                    required.add(owner[1:-1].replace("/", ".").removeprefix("com.fastad."))
-                    required.add(method)
+        # The module checks the card but leaves the membership menu row alone.
+        required.remove("ll_mine_tab_content_view_vip")
+        for owner in (ROUTER, LISTENER, ADAPTER):
+            required.add(owner[1:-1].replace("/", "."))
+        for file in ("splash.txt", "telemetry.txt"):
+            for owner, method, _ in signatures(file):
+                # The SDK manager and adapter names share a prefix added at runtime.
+                required.add(owner[1:-1].replace("/", ".").removeprefix("com.fastad."))
+                required.add(method)
         for name in apk.namelist():
             if not re.fullmatch(r"classes\d*\.dex", name):
                 continue
             dex = apk.read(name)
             assert b"Lde/robv/android/xposed/" not in dex, "legacy API reference"
+            for text in OBSOLETE:
+                assert text.encode() not in dex, ("obsolete code", text)
             required = {t for t in required if t.encode() not in dex}
             dex_classes = dict(classes(dex))
             if b"Ldev/local/wakeuplite/Rules;" in dex_classes:
                 assert b"ll_mine_tab_content_view_new_help_feedback" not in dex, "keep the FAQ row"
+                assert b"ll_mine_tab_content_view_vip" not in dex, "keep the membership row"
             definitions.update(dex_classes)
         assert not required, ("missing filters", sorted(required))
         assert b"Ldev/local/wakeuplite/Rules;" in definitions, "missing profile rules"
-        assert b"Ldev/local/wakeuplite/LocalDisplay;" in definitions, "missing local display options"
         assert b"Ldev/local/wakeuplite/SplashAds;" in definitions, "missing splash rule installer"
         assert b"Ldev/local/wakeuplite/Telemetry;" in definitions, "missing telemetry rule installer"
         assert b"Ldev/local/wakeuplite/VipUnlock;" in definitions, "missing local VIP state"
@@ -89,7 +94,7 @@ def verify(variant, path):
             assert current in definitions and current not in seen, ("bad entry superclass", current)
             seen.add(current)
             current = definitions[current]
-    print(f"PASS - {entry}, API 102, single scope, profile, splash and telemetry for both builds, compile-only framework")
+    print(f"PASS - {entry}, API 102, single scope, WakeUp {VERSION_NAME} only, profile, splash and telemetry, compile-only framework")
 
 
 if __name__ == "__main__":

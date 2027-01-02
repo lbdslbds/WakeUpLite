@@ -64,23 +64,19 @@ public final class SplashAds {
     }
 
     public static void install(Application app, Installer installer) {
-        if (installed.get()) return;
-        Rules.Version version = Rules.version(app);
-        if (version == null || !installed.compareAndSet(false, true)) return;
-        SplashAds hooks = new SplashAds(app.getClassLoader(), installer, version);
-        register(version, hooks::add);
+        if (installed.get() || !Rules.supports(app) || !installed.compareAndSet(false, true)) return;
+        SplashAds hooks = new SplashAds(app.getClassLoader(), installer);
+        register(hooks::add);
         Log.i(Rules.TAG, "开屏规则已注册 " + hooks.registered + "/" + hooks.attempted);
     }
 
     private final ClassLoader loader;
     private final Installer installer;
-    private final Rules.Version version;
     private int registered, attempted;
 
-    private SplashAds(ClassLoader loader, Installer installer, Rules.Version version) {
+    private SplashAds(ClassLoader loader, Installer installer) {
         this.loader = loader;
         this.installer = installer;
-        this.version = version;
     }
 
     interface Registrar {
@@ -91,11 +87,10 @@ public final class SplashAds {
         }
     }
 
-    static void register(Rules.Version version, Registrar hooks) {
-        boolean v700 = version == Rules.Version.V700;
-        String gates = v700 ? "o0Ooo0oo.o00O0000" : "o0OOo0oO.o000000O";
-        String bridge = v700 ? "o0Ooo0oO.o000OO00" : "o0OOo0o.o000oOoO";
-        String listener = v700 ? "o0Ooo0oo.o00O000" : "o0OOo0oO.o00000O";
+    static void register(Registrar hooks) {
+        String gates = "o0Ooo0oo.o00O0000";
+        String bridge = "o0Ooo0oO.o000OO00";
+        String listener = "o0Ooo0oo.o00O000";
 
         // Only these providers do ad startup work. Preserve their original boolean results.
         hooks.add(FAST + "init.FastAdPreferencePreloadProvider", "onCreate", Action.RETURN_TRUE, false);
@@ -110,32 +105,16 @@ public final class SplashAds {
         }
 
         // Suppress host bootstrap, FastAd initialization and its configuration fetch.
-        if (v700) {
-            hooks.add(bridge, "OooO0o0", Action.SKIP, true, "android.app.Application",
-                    "java.lang.String", "java.lang.String", "java.lang.String");
-            hooks.add("o0OO0ooO.o0OoOo0", "OooOo00", Action.SKIP, false);
-            // The delayed fill now launches the exposeBoostRequest coroutine on FastSplashSpot.
-            hooks.add(FAST + "splash.FastSplashSpot", "OoooooO", Action.SKIP, false);
-            hooks.add("o0OOOo00.OooOo", "OooO0O0", Action.SKIP, true, FAST + "strategy.OooOO0O");
-        } else {
-            hooks.add(bridge, "OooO0o0", Action.SKIP, true, "android.app.Application", "java.lang.String",
-                    "boolean", "java.lang.String", "java.lang.String");
-            hooks.add("o0O00o0O.OooO0o", "OooOOo", Action.SKIP, false);
-            String boost = FAST + "splash.tool.SplashBoostUtil";
-            hooks.add(boost, "OooO00o", Action.SKIP, true, "java.lang.String", "boolean");
-            hooks.add(boost, "OooO0Oo", Action.SKIP, true, FAST + "strategy.OooOO0O");
-        }
+        hooks.add(bridge, "OooO0o0", Action.SKIP, true, "android.app.Application",
+                "java.lang.String", "java.lang.String", "java.lang.String");
+        hooks.add("o0OO0ooO.o0OoOo0", "OooOo00", Action.SKIP, false);
+        // The delayed fill launches the exposeBoostRequest coroutine on FastSplashSpot.
+        hooks.add(FAST + "splash.FastSplashSpot", "OoooooO", Action.SKIP, false);
+        hooks.add("o0OOOo00.OooOo", "OooO0O0", Action.SKIP, true, FAST + "strategy.OooOO0O");
         hooks.add(FAST + "strategy.FastAdStrategyConfig", "OooOoO0", Action.SKIP, false);
-        hooks.add(FAST + "strategy.OooOOO0", v700 ? "OooO0Oo" : "OooO0o",
+        hooks.add(FAST + "strategy.OooOOO0", "OooO0Oo",
                 Action.SKIP, false, FAST + "model.CodePos");
 
-        // Kuaishou and its provider are absent from the 7.0.0 APK.
-        if (!v700) {
-            hooks.add("com.kwad.sdk.api.proxy.app.AdSdkFileProvider", "onCreate", Action.RETURN_TRUE, false);
-            hooks.manager("ks.FastAdKsManager", "initKsSdk");
-            hooks.add("com.fastad.ks.KsSplashAdapter", "OooOooo", Action.FAIL_LOAD, false);
-            hooks.add("com.fastad.ks.KsHalfSplashAdapter", "OooOooo", Action.FAIL_LOAD, false);
-        }
         hooks.manager("baidu.FastAdBDManager", "initBaiduSDK");
         hooks.manager("csj.FastAdCsjManager", "initCsjSDK");
         hooks.manager("hc.FastAdHcManager", "initHcSDK");
@@ -146,7 +125,7 @@ public final class SplashAds {
                 "api.ApiSplashAdapter", "baidu.BDSplashAdapter", "baidu.BDHalfSplashAdapter",
                 "csj.CsjSplashAdapter", "csj.CsjHalfSplashAdapter", "hc.HcSplashAdapter",
                 "ylh.YlhSplashAdapter", "ylh.YlhHalfSplashAdapter", "youku.YkSplashAdapter"}) {
-            hooks.add("com.fastad." + adapter, v700 ? "OooOoo" : "OooOooo", Action.FAIL_LOAD, false);
+            hooks.add("com.fastad." + adapter, "OooOoo", Action.FAIL_LOAD, false);
         }
     }
 
@@ -158,7 +137,7 @@ public final class SplashAds {
             Class<?> klass = Rules.type(loader, owner);
             Class<?>[] types = new Class<?>[parameters.length];
             for (int i = 0; i < types.length; i++) {
-                types[i] = "boolean".equals(parameters[i]) ? boolean.class : Rules.type(loader, parameters[i]);
+                types[i] = Rules.type(loader, parameters[i]);
             }
             boolean flag = action == Action.RETURN_TRUE || action == Action.RETURN_FALSE;
             Method target = Rules.method(klass, name, flag ? boolean.class : void.class, types);
@@ -171,11 +150,9 @@ public final class SplashAds {
             } else if (action == Action.FAIL_INIT) {
                 callback = Rules.method(types[0], "fail", void.class, int.class, String.class);
             } else if (action == Action.FAIL_LOAD) {
-                boolean v700 = version == Rules.Version.V700;
-                Class<?> parent = Rules.type(loader, v700 ? "o0OOOOoO.oo000o" : "o0O0OO0O.Oooo000");
+                Class<?> parent = Rules.type(loader, "o0OOOOoO.oo000o");
                 if (!parent.isAssignableFrom(klass)) throw new NoSuchMethodException(label);
-                callback = Rules.method(parent, v700 ? "o000oOoO" : "OoooOOo",
-                        void.class, int.class, String.class);
+                callback = Rules.method(parent, "o000oOoO", void.class, int.class, String.class);
             }
             installer.intercept(target, new Block(label, action, callback));
             registered++;

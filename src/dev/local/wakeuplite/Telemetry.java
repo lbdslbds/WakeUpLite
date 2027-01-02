@@ -53,13 +53,12 @@ public final class Telemetry {
         boolean add(Kind kind, String owner, String name, String... parameters);
     }
 
-    static void register(Rules.Version version, Registrar hooks) {
-        boolean v700 = version == Rules.Version.V700;
-        String config = v700 ? "oO000oOo.o0000" : "o0oo0o0O.o00000";
-        String event = v700 ? "oO00o00.OooO00o" : "o0oooOoO.oO00Oo00";
-        String observer = v700 ? "o0OoooOo.o0OOooO0" : "o0OOoOO.o00oO0o";
-        String bootstrap = v700 ? "o00OooOo.o000oOoO" : "o00.OooO";
-        String lifecycle = v700 ? "oO0OOO0O.OooO0O0" : "oO0000oo.OooOO0O";
+    static void register(Registrar hooks) {
+        String config = "oO000oOo.o0000";
+        String event = "oO00o00.OooO00o";
+        String observer = "o0OoooOo.o0OOooO0";
+        String bootstrap = "o00OooOo.o000oOoO";
+        String lifecycle = "oO0OOO0O.OooO0O0";
 
         // Without its initializer NLog buffers commands indefinitely. Block that queue first.
         boolean queue = hooks.add(Kind.INSTANCE, NLOG, "OooOO0", STRING, OBJECTS);
@@ -78,14 +77,14 @@ public final class Telemetry {
         }
 
         // Only the exposure reports and WEB_ACTION_STAT observer. Preserve experiments and WebViews.
-        String exposure = v700 ? "o0OO0oO.OooO0OO" : "o0O00Oo.OooO";
+        String exposure = "o0OO0oO.OooO0OO";
         hooks.add(Kind.INSTANCE, exposure, "OooO00o", STRING);
         hooks.add(Kind.INSTANCE, exposure, "OooO0O0", STRING, STRING);
         hooks.add(Kind.INSTANCE, exposure, "OooO0OO", STRING, STRING, STRING, STRING, STRING);
         hooks.add(Kind.INSTANCE, WEB, "OooO0OO", WEB + "$OooO0OO");
 
         // Both first-event dispatch and flush can construct the RLog worker.
-        String rlog = v700 ? "oO00OOO.OooO" : "o0ooO0o.o00000O0";
+        String rlog = "oO00OOO.OooO";
         boolean dispatch = hooks.add(Kind.STATIC, rlog, "OooOO0o", "com.zuoyebang.rlog.logger.BaseEvent");
         boolean flush = hooks.add(Kind.STATIC, rlog, "OooO0o");
         if (dispatch && flush) {
@@ -94,8 +93,8 @@ public final class Telemetry {
 
         // Preserve the provider's normal return and the app's non-null monitoring facade.
         hooks.add(Kind.PROVIDER, "com.tencent.rmonitor.launch.AppLaunchMonitorInstaller", "onCreate");
-        String monitor = v700 ? "o0ooO0OO.o00O0OOO" : "o0o0O0o.OooOo";
-        hooks.add(Kind.STATIC, v700 ? "o0OooooO.o0OO0o00" : "o0OOoOo.o0ooOOo", "OooO00o", CONTEXT);
+        String monitor = "o0ooO0OO.o00O0OOO";
+        hooks.add(Kind.STATIC, "o0OooooO.o0OO0o00", "OooO00o", CONTEXT);
         hooks.add(Kind.INSTANCE, monitor, "addTag", STRING);
         hooks.add(Kind.INSTANCE, monitor, "reportAppFullLaunch");
 
@@ -137,12 +136,10 @@ public final class Telemetry {
     }
 
     public static void install(Application app, Installer installer) {
-        if (installed.get()) return;
-        Rules.Version version = Rules.version(app);
-        if (version == null || !installed.compareAndSet(false, true)) return;
+        if (installed.get() || !Rules.supports(app) || !installed.compareAndSet(false, true)) return;
         ClassLoader loader = app.getClassLoader();
         int[] count = {0, 0};
-        register(version, (kind, owner, name, parameters) -> {
+        register((kind, owner, name, parameters) -> {
             count[1]++;
             String label = owner + "." + name;
             try {

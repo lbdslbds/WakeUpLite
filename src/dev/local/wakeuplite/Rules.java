@@ -245,6 +245,10 @@ public final class Rules {
                 ((LinearLayout) card.getParent()).removeView(card);
             }
         }
+        // Show the active VIP card immediately instead of waiting for the banner network flow.
+        if (unlockVip && card != null) {
+            VipUnlock.showCard(fragment, fragment.getClass().getClassLoader());
+        }
         LocalDisplay.addControls(anchor);
     }
 
